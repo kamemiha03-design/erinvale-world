@@ -32,7 +32,7 @@ async function addCC0Model(scene, file, position, scale, rotationY = 0) {
 
 const C = {
   stone: new Color3(0.66, 0.61, 0.51),
-  paleStone: new Color3(0.78, 0.72, 0.60),
+  paleStone: new Color3(0.64, 0.59, 0.48),
   darkStone: new Color3(0.35, 0.32, 0.28),
   roof: new Color3(0.19, 0.16, 0.15),
   wood: new Color3(0.27, 0.16, 0.095),
@@ -978,10 +978,16 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
 
 export async function createRoyalCity(engine, canvas) {
   const scene=new Scene(engine);
-  scene.clearColor=new Color4(.46,.68,.90,1);
-  scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.0024;scene.fogColor=new Color3(.74,.84,.92);
-  const sky=new HemisphericLight("sky-fill",new Vector3(0,1,0),scene);sky.intensity=.95;sky.diffuse=new Color3(.85,.92,1);sky.groundColor=new Color3(.29,.25,.20);
-  const sun=new DirectionalLight("golden-sun",new Vector3(-.45,-1,.3),scene);sun.position=new Vector3(45,70,-20);sun.intensity=2.15;sun.diffuse=new Color3(1,.92,.78);
+  // Aerial perspective: linear fog keeps the plaza crisp, then layers the
+  // palace, cliffs and castle into progressively bluer, lower-contrast
+  // silhouettes. (The old exponential fog plus bright PBR backdrop materials
+  // washed the distant castle out to white.) Fog colour sits between the
+  // sky horizon and the backdrop stone so distant shapes stay readable.
+  scene.clearColor=new Color4(.66,.76,.88,1);
+  scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=48;scene.fogEnd=430;
+  scene.fogColor=new Color3(.66,.76,.88);
+  const sky=new HemisphericLight("sky-fill",new Vector3(0,1,0),scene);sky.intensity=.78;sky.diffuse=new Color3(.82,.90,1);sky.groundColor=new Color3(.24,.20,.15);
+  const sun=new DirectionalLight("golden-sun",new Vector3(-.45,-1,.3),scene);sun.position=new Vector3(45,70,-20);sun.intensity=2.3;sun.diffuse=new Color3(1,.90,.74);
   const isTouchDevice=matchMedia("(pointer: coarse)").matches||navigator.maxTouchPoints>0;
   // iPhone Safari has repeatedly exhausted its GPU process during scene startup.
   // Keep all world geometry, materials, textures and lighting intact, but omit the
@@ -993,8 +999,14 @@ export async function createRoyalCity(engine, canvas) {
   }
   scene.imageProcessingConfiguration.toneMappingEnabled=true;
   scene.imageProcessingConfiguration.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;
-  scene.imageProcessingConfiguration.exposure=1.12;
-  scene.imageProcessingConfiguration.contrast=1.16;
+  scene.imageProcessingConfiguration.exposure=1.04;
+  scene.imageProcessingConfiguration.contrast=1.24;
+  // A gentle vignette pulls focus to the middle distance and deepens the
+  // frame edges, like the reference image. It is part of the material
+  // image-processing pass, so it costs no extra render target on iPhone.
+  scene.imageProcessingConfiguration.vignetteEnabled=true;
+  scene.imageProcessingConfiguration.vignetteWeight=.55;
+  scene.imageProcessingConfiguration.vignetteColor=new Color4(.05,.07,.10,0);
 
   const mats={
     // These three materials receive real tile maps immediately below; do not
@@ -1004,14 +1016,14 @@ export async function createRoyalCity(engine, canvas) {
     dark:mat(scene,"deep-arch-shadow",new Color3(.09,.085,.075)),
     wood:mat(scene,"weathered-oak",C.wood,.9),
     woodLight:mat(scene,"polished-oak",C.woodLight,.72),
-    roof:mat(scene,"whitewashed-limestone-roof",new Color3(.90,.88,.82),.94),
+    roof:mat(scene,"slate-roof",new Color3(.20,.24,.33),.88),
     floor:mat(scene,"interior-floor",new Color3(.29,.23,.17)),
     glass:mat(scene,"blue-glass",new Color3(.12,.24,.29),.2,.35),
     gold:mat(scene,"aged-brass",C.gold,.35,.72),
     lantern:mat(scene,"warm-lantern",new Color3(1,.65,.25),.3,0),
-    green:mat(scene,"ivy-green",new Color3(.13,.29,.16)),
+    green:mat(scene,"ivy-green",new Color3(.07,.19,.10)),
     flowers:mat(scene,"flowers",new Color3(.67,.29,.31)),
-    leaves:mat(scene,"tree-leaves",new Color3(.15,.31,.18)),
+    leaves:mat(scene,"tree-leaves",new Color3(.08,.20,.10)),
     trunk:mat(scene,"tree-bark",new Color3(.25,.16,.095)),
     banner:mat(scene,"royal-blue-cloth",C.blue),
   };
@@ -1020,8 +1032,8 @@ export async function createRoyalCity(engine, canvas) {
   // Procedural canvas textures for the hero surfaces. They replace the former
   // remote CC0 tile maps: the town now renders identically offline, loads
   // faster, and never falls back to a checkerboard when a CDN is unreachable.
-  function canvasTexture(name,draw,repeat=3) {
-    const tex=new DynamicTexture(name,{width:512,height:512},scene,true);
+  function canvasTexture(name,draw,repeat=3,size=512) {
+    const tex=new DynamicTexture(name,{width:size,height:size},scene,true);
     const ctx=tex.getContext();
     let seed=1234567;
     const rand=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
@@ -1029,17 +1041,18 @@ export async function createRoyalCity(engine, canvas) {
     tex.update();
     tex.wrapU=Texture.WRAP_ADDRESSMODE;tex.wrapV=Texture.WRAP_ADDRESSMODE;
     tex.uScale=repeat;tex.vScale=repeat;
-    tex.anisotropicFilteringLevel=4;
+    tex.anisotropicFilteringLevel=8;
     return tex;
   }
   const stoneDraw=(ctx,rand)=>{
-    ctx.fillStyle="#8a7c66";ctx.fillRect(0,0,512,512);
+    ctx.save();ctx.scale(ctx.canvas.width/512,ctx.canvas.height/512);
+    ctx.fillStyle="#7d6f59";ctx.fillRect(0,0,512,512);
     const rowH=64;
     for(let row=0;row<512/rowH;row++) {
       let x=row%2?-70:0;
       while(x<512) {
         const w=110+rand()*90,tone=0.82+rand()*0.36;
-        const r=Math.round(176*tone),g=Math.round(160*tone),b=Math.round(132*tone);
+        const r=Math.round(163*tone),g=Math.round(147*tone),b=Math.round(119*tone);
         ctx.fillStyle=`rgb(${r},${g},${b})`;
         ctx.beginPath();ctx.roundRect(x+4,row*rowH+4,w-8,rowH-8,9);ctx.fill();
         ctx.fillStyle="rgba(255,246,224,.16)";
@@ -1053,9 +1066,10 @@ export async function createRoyalCity(engine, canvas) {
         x+=w;
       }
     }
+    ctx.restore();
   };
-  mats.wall.albedoTexture=canvasTexture("procedural-stone-wall",stoneDraw,4);
-  mats.wall.bumpTexture=canvasTexture("procedural-stone-wall-bump",stoneDraw,4);
+  mats.wall.albedoTexture=canvasTexture("procedural-stone-wall",stoneDraw,4,1024);
+  mats.wall.bumpTexture=mats.wall.albedoTexture;
   mats.wall.bumpTexture.level=.35;
   const woodDraw=(ctx,rand)=>{
     ctx.fillStyle="#5d4128";ctx.fillRect(0,0,512,512);
@@ -1075,19 +1089,21 @@ export async function createRoyalCity(engine, canvas) {
     }
   };
   mats.wood.albedoTexture=canvasTexture("procedural-wood",woodDraw,2.2);
-  mats.roof.albedoTexture=noiseTexture(scene,"whitewashed-roof-grain","#e9e6dd","#c9c5bb",256);
+  mats.roof.albedoTexture=noiseTexture(scene,"slate-roof-grain","#39445a","#232c3d",256);
 
   // Cobblestone plaza with a repeating hand-laid pattern.
   const ground=MeshBuilder.CreateGround("plaza-ground",{width:380,height:380,subdivisions:2},scene);
-  ground.position.y=-.12;ground.material=mat(scene,"cobblestone",new Color3(.94,.92,.88),.52); // low roughness: rain-wet sheen on the plaza stones
+  ground.position.y=-.07;ground.receiveShadows=true;
+  ground.material=mat(scene,"cobblestone",new Color3(.88,.86,.82),.40); // low roughness: rain-wet sheen on the plaza stones
   const cobbleDraw=(ctx,rand)=>{
-    ctx.fillStyle="#5d564a";ctx.fillRect(0,0,512,512);
+    ctx.save();ctx.scale(ctx.canvas.width/512,ctx.canvas.height/512);
+    ctx.fillStyle="#494237";ctx.fillRect(0,0,512,512);
     const rowH=52;
     for(let row=0;row<512/rowH;row++) {
       let x=row%2?-46:0;
       while(x<512) {
         const w=64+rand()*44,tone=0.86+rand()*0.28;
-        const r=Math.round(150*tone),g=Math.round(141*tone),b=Math.round(121*tone);
+        const r=Math.round(134*tone),g=Math.round(125*tone),b=Math.round(105*tone);
         ctx.fillStyle=`rgb(${r},${g},${b})`;
         ctx.beginPath();ctx.roundRect(x+3,row*rowH+3,w-6,rowH-6,13);ctx.fill();
         ctx.fillStyle="rgba(255,248,230,.10)";
@@ -1099,25 +1115,30 @@ export async function createRoyalCity(engine, canvas) {
         x+=w;
       }
     }
+    ctx.restore();
   };
-  ground.material.albedoTexture=canvasTexture("procedural-cobblestone",cobbleDraw,56);
-  ground.material.bumpTexture=canvasTexture("procedural-cobblestone-bump",cobbleDraw,56);
-  const cobbleSlabMaterial=mat(scene,"cobblestone-slab",new Color3(.94,.92,.88),.52);
-  cobbleSlabMaterial.albedoTexture=canvasTexture("procedural-cobblestone-slab",cobbleDraw,1);
+  // Smaller stones (higher repeat) plus 1024px maps and 8x anisotropy keep
+  // the plaza readable into the distance instead of dissolving into mush.
+  ground.material.albedoTexture=canvasTexture("procedural-cobblestone",cobbleDraw,88,1024);
+  ground.material.bumpTexture=ground.material.albedoTexture;
+  const cobbleSlabMaterial=mat(scene,"cobblestone-slab",new Color3(.88,.86,.82),.40);
+  cobbleSlabMaterial.albedoTexture=canvasTexture("procedural-cobblestone-slab",cobbleDraw,2,1024);
+  const cobbleAccentMaterial=mat(scene,"cobblestone-slab-accent",new Color3(.74,.70,.62),.42);
+  cobbleAccentMaterial.albedoTexture=cobbleSlabMaterial.albedoTexture;
   ground.material.bumpTexture.level=.3;
   // Preserve every cobble and its alternating stone finish, but combine the
   // static blocks by material. This turns nearly 200 draw calls into two.
   const cobbleGroups=new Map();
-  for(let z=-39;z<=33;z+=6) for(let x=-39;x<=39;x+=6) {
-    const p=MeshBuilder.CreateBox("individual-cobble",{width:5.78,height:.055,depth:5.78},scene);
+  for(let z=-42;z<=36;z+=6) for(let x=-42;x<=42;x+=6) {
+    const p=MeshBuilder.CreateBox("individual-cobble",{width:5.92,height:.055,depth:5.92},scene);
     p.position.set(x,-.055,z);
-    p.material=(Math.floor((x+39)/6+z/6)%6===0)?mats.trim:cobbleSlabMaterial;
+    p.material=(Math.floor((x+42)/6+z/6)%6===0)?cobbleAccentMaterial:cobbleSlabMaterial;
     if(!cobbleGroups.has(p.material))cobbleGroups.set(p.material,[]);
     cobbleGroups.get(p.material).push(p);
   }
   for(const [material,parts] of cobbleGroups) {
     const merged=mergeMeshesSafely(parts);
-    if(merged){merged.name="plaza-cobblestones-batched";merged.material=material;merged.isPickable=false;}
+    if(merged){merged.name="plaza-cobblestones-batched";merged.material=material;merged.isPickable=false;merged.receiveShadows=true;}
   }
 
   const colliders=[];
@@ -1150,14 +1171,24 @@ export async function createRoyalCity(engine, canvas) {
   // Everything here is a handful of planes / low-segment silhouettes and
   // procedural canvas textures, so it adds atmosphere without heavy geometry.
   {
-    // Gradient sky dome + soft billboard clouds.
-    const skyTex=new DynamicTexture("erinvale-sky-gradient",{width:16,height:256},scene,false);
+    // Gradient sky dome with a warm sun glow baked toward the north-east
+    // (the directional light's side), so the sky has a light source and a
+    // horizon instead of one flat blue. The texture wraps the dome; the
+    // glow sits at u~0.38, which is the north-east quadrant from spawn.
+    const skyTex=new DynamicTexture("erinvale-sky-gradient",{width:512,height:256},scene,false);
     const skyCtx=skyTex.getContext();
     const grad=skyCtx.createLinearGradient(0,0,0,256);
-    grad.addColorStop(0,"#2f6fd0");grad.addColorStop(.45,"#6fa8e8");
-    grad.addColorStop(.78,"#bcd9f2");grad.addColorStop(1,"#e8f1f4");
-    skyCtx.fillStyle=grad;skyCtx.fillRect(0,0,16,256);skyTex.update();
-    const skyDome=MeshBuilder.CreateSphere("erinvale-sky-dome",{diameter:760,segments:16},scene);
+    grad.addColorStop(0,"#1e5cc2");grad.addColorStop(.34,"#4a8dde");
+    grad.addColorStop(.62,"#93bde9");grad.addColorStop(.82,"#cfdfec");
+    grad.addColorStop(.92,"#e9eedd");grad.addColorStop(1,"#d8dfd2");
+    skyCtx.fillStyle=grad;skyCtx.fillRect(0,0,512,256);
+    const sunGlow=skyCtx.createRadialGradient(317,52,4,317,52,180);
+    sunGlow.addColorStop(0,"rgba(255,250,230,.95)");
+    sunGlow.addColorStop(.18,"rgba(255,240,205,.55)");
+    sunGlow.addColorStop(1,"rgba(255,240,205,0)");
+    skyCtx.fillStyle=sunGlow;skyCtx.fillRect(0,0,512,256);
+    skyTex.update();
+    const skyDome=MeshBuilder.CreateSphere("erinvale-sky-dome",{diameter:760,segments:24},scene);
     const skyMat=new StandardMaterial("erinvale-sky-material",scene);
     skyMat.diffuseTexture=skyTex;skyMat.emissiveTexture=skyTex;
     skyMat.backFaceCulling=false;skyMat.disableLighting=true;skyMat.fogEnabled=false;
@@ -1165,16 +1196,22 @@ export async function createRoyalCity(engine, canvas) {
     const cloudTex=new DynamicTexture("erinvale-cloud",{width:256,height:128},scene,true);
     const cloudCtx=cloudTex.getContext();
     cloudCtx.clearRect(0,0,256,128);
-    for(const [cx,cy,rx,ry] of [[128,78,105,30],[84,66,62,24],[172,64,66,26],[128,52,58,22]]) {
-      cloudCtx.fillStyle="rgba(255,255,255,.5)";
-      cloudCtx.beginPath();cloudCtx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);cloudCtx.fill();
+    // Shaded undersides first, then lit tops: flat white ellipses read as
+    // stickers, a blue-grey belly gives the cloud volume against the sky.
+    for(const [cx,cy,r] of [[70,78,30],[112,84,36],[156,82,34],[196,76,26]]) {
+      cloudCtx.fillStyle="rgba(148,174,206,.24)";
+      cloudCtx.beginPath();cloudCtx.arc(cx,cy,r,0,Math.PI*2);cloudCtx.fill();
+    }
+    for(const [cx,cy,r] of [[62,66,26],[96,52,34],[134,44,38],[170,54,32],[202,66,24],[116,66,30],[152,68,28]]) {
+      cloudCtx.fillStyle="rgba(255,255,255,.55)";
+      cloudCtx.beginPath();cloudCtx.arc(cx,cy,r,0,Math.PI*2);cloudCtx.fill();
     }
     cloudTex.update();cloudTex.hasAlpha=true;
     const cloudMat=new StandardMaterial("erinvale-cloud-material",scene);
-    cloudMat.diffuseTexture=cloudTex;cloudMat.emissiveColor=new Color3(.92,.95,1);
+    cloudMat.diffuseTexture=cloudTex;cloudMat.emissiveColor=new Color3(.62,.65,.70);
     cloudMat.disableLighting=true;cloudMat.fogEnabled=false;cloudMat.backFaceCulling=false;cloudMat.useAlphaFromDiffuseTexture=true;
-    cloudMat.alpha=.65;cloudMat.disableDepthWrite=true;
-    for(const [x,y,z,w] of [[-170,150,-290,150],[70,166,-330,190],[230,138,-240,130],[-270,128,-140,120],[170,158,220,160],[-220,144,200,140]]) {
+    cloudMat.alpha=.5;cloudMat.disableDepthWrite=true;
+    for(const [x,y,z,w] of [[-190,168,-300,105],[80,186,-340,130],[240,156,-250,92],[-290,146,-150,84],[180,176,230,110],[-240,162,210,96],[-150,206,-370,130],[310,188,-70,104]]) {
       const cloud=MeshBuilder.CreatePlane("erinvale-cloud",{width:w,height:w*.27},scene);
       cloud.position.set(x,y,z);cloud.material=cloudMat;cloud.isPickable=false;
       cloud.billboardMode=Mesh.BILLBOARDMODE_ALL;
@@ -1259,9 +1296,89 @@ export async function createRoyalCity(engine, canvas) {
       puddle.rotation.x=Math.PI/2;puddle.position.set(x,-.01,z);
       puddle.scaling.set(sx,sz,1);puddle.material=puddleMat;puddle.isPickable=false;
     }
+    // Contact shadows: the real shadow-map pass is omitted on touch devices,
+    // so buildings and props used to float on the plaza. Cheap gradient
+    // decals ground them -- a soft strip along plaza-facing walls and a
+    // radial blob under poles, planters and trees. A dozen transparent
+    // planes, no shadow render target.
+    const contactTex=new DynamicTexture("contact-shadow-gradient",{width:64,height:64},scene,true);
+    const contactCtx=contactTex.getContext();
+    const contactGrad=contactCtx.createRadialGradient(32,32,2,32,32,32);
+    contactGrad.addColorStop(0,"rgba(18,16,12,.85)");
+    contactGrad.addColorStop(.62,"rgba(18,16,12,.42)");
+    contactGrad.addColorStop(1,"rgba(18,16,12,0)");
+    contactCtx.fillStyle=contactGrad;contactCtx.fillRect(0,0,64,64);
+    contactTex.update();contactTex.hasAlpha=true;
+    const contactMat=new StandardMaterial("contact-shadow-material",scene);
+    contactMat.diffuseTexture=contactTex;contactMat.useAlphaFromDiffuseTexture=true;
+    contactMat.disableLighting=true;contactMat.backFaceCulling=false;
+    contactMat.alpha=.62;contactMat.disableDepthWrite=true;
+    const contactStrip=(x,z,w,d)=>{
+      const strip=MeshBuilder.CreatePlane("contact-shadow-strip",{width:w,height:d},scene);
+      strip.rotation.x=Math.PI/2;strip.position.set(x,.012,z);
+      strip.material=contactMat;strip.isPickable=false;
+    };
+    const contactBlob=(x,z,r)=>{
+      const blob=MeshBuilder.CreatePlane("contact-shadow-blob",{width:r*2,height:r*2},scene);
+      blob.rotation.x=Math.PI/2;blob.position.set(x,.014,z);
+      blob.material=contactMat;blob.isPickable=false;
+    };
+    contactStrip(-23,-8.6,29,3.0);   // guild front
+    contactStrip(-21,12.4,16,3.0);   // Copper Stag front
+    contactStrip(22,-11.6,16,3.0);   // market hall front
+    contactStrip(13,5,17,17);        // fountain apron
+    for(const [x,z] of [[3,15],[23,15],[3,-5],[23,-5],[-14,-7.6],[-32,-7.6]]) contactBlob(x,z,1.5);
+    // Foreground framing trees near spawn and a short avenue row: dark
+    // canopies at the frame edges and repeating trunks give the eye near /
+    // middle / far layers to measure the plaza depth against. Simple
+    // flattened spheres, a few hundred triangles in total.
+    const frameTrunk=mats.trunk;
+    const frameLeaves=[
+      mat(scene,"plaza-frame-leaf-dark",new Color3(.05,.14,.07),.95),
+      mat(scene,"plaza-frame-leaf",new Color3(.07,.18,.09),.95),
+    ];
+    const frameTree=(x,z,scale)=>{
+      cylinder(scene,"plaza-frame-tree-trunk",[x,2.6*scale,z],.62*scale,5.2*scale,frameTrunk,9);
+      const blobs=[[0,6.4,0,4.4],[-1.9,5.4,.5,3.1],[1.8,5.6,-.4,3.3],[.4,7.5,-.6,3.0],[-.7,5.1,-1.3,2.6],[1.2,6.9,.9,2.5],[-1.4,6.8,-.9,2.4]];
+      blobs.forEach(([bx,by,bz,bd],i)=>{
+        const crown=MeshBuilder.CreateSphere("plaza-frame-tree-canopy",{diameter:bd*scale,segments:9},scene);
+        crown.position.set(x+bx*scale,by*scale,z+bz*scale);
+        crown.scaling.y=.72;crown.material=frameLeaves[i%2];crown.isPickable=false;
+      });
+      contactBlob(x,z,2.6*scale);
+      addObstacle(x,z,.85*scale);
+    };
+    frameTree(-9.5,18,1.15);
+    frameTree(10.5,16,1.05);
+    frameTree(-11,6,.95);
+    frameTree(-11,-4,.9);
+    frameTree(11,10,.9);
+
     // Distant backdrop silhouettes: cliff shoulders with two waterfalls and
     // small floating isles, kept to a few low-segment shapes behind the palace.
-    const cliffMat=mat(scene,"distant-cliff",new Color3(.34,.40,.42),.98);
+    // Backdrop shapes use unlit "baked aerial perspective" colours: lit PBR
+    // at this distance blows out to white under the sun + hemisphere rig,
+    // which is what flattened the castle before. Fog still applies on top,
+    // so they haze further as the player moves away and clear as they near.
+    const silhouetteMat=(name,color)=>{
+      const m=new StandardMaterial(name,scene);
+      m.diffuseColor=color;m.emissiveColor=new Color3(0,0,0);
+      m.disableLighting=true;m.specularColor=new Color3(0,0,0);
+      return m;
+    };
+    // Layered hill ridges behind the town: nearer ridge darker and greener,
+    // farther ridge paler and bluer -- three depth planes before the castle.
+    for(const [x,y,z,d,sy,color] of [
+      [-118,-20,-262,210,.30,new Color3(.44,.55,.60)],
+      [128,-24,-278,230,.30,new Color3(.47,.58,.63)],
+      [-98,-15,-192,150,.32,new Color3(.29,.41,.38)],
+      [108,-17,-202,160,.32,new Color3(.32,.44,.40)],
+    ]) {
+      const hill=MeshBuilder.CreateSphere("distant-hill-ridge",{diameter:d,segments:14},scene);
+      hill.position.set(x,y,z);hill.scaling.set(1,sy,.62);
+      hill.material=silhouetteMat("distant-hill-"+x,color);hill.isPickable=false;
+    }
+    const cliffMat=silhouetteMat("distant-cliff",new Color3(.30,.38,.40));
     const fallTex=new DynamicTexture("distant-waterfall-streaks",{width:128,height:256},scene,true);
     const fallCtx=fallTex.getContext();
     fallCtx.clearRect(0,0,128,256);
@@ -1271,31 +1388,37 @@ export async function createRoyalCity(engine, canvas) {
     }
     fallTex.update();fallTex.hasAlpha=true;
     const fallMat=new StandardMaterial("distant-waterfall-material",scene);
-    fallMat.diffuseTexture=fallTex;fallMat.emissiveColor=new Color3(.55,.68,.78);
-    fallMat.disableLighting=true;fallMat.backFaceCulling=false;fallMat.alpha=.85;
+    fallMat.diffuseTexture=fallTex;fallMat.emissiveColor=new Color3(.38,.48,.58);
+    fallMat.disableLighting=true;fallMat.backFaceCulling=false;fallMat.alpha=.92;
     for(const [x,z,w,h] of [[-58,-142,8,42],[58,-136,7,36]]) {
       const cliff=MeshBuilder.CreateCylinder("distant-cliff-shoulder",{diameterTop:w*2.6,diameterBottom:w*3.6,height:h+14,tessellation:7},scene);
       cliff.position.set(x,(h+14)/2-4,z-5);cliff.scaling.z=.55;cliff.material=cliffMat;cliff.isPickable=false;
       const fall=MeshBuilder.CreatePlane("distant-waterfall",{width:w,height:h},scene);
       fall.position.set(x,h/2+1,z);fall.material=fallMat;fall.isPickable=false;
+      // Mist where the fall lands, so it meets the ground instead of ending
+      // in mid-air.
+      const mist=MeshBuilder.CreateDisc("distant-waterfall-mist",{radius:w*.85,tessellation:16},scene);
+      mist.rotation.x=Math.PI/2;mist.position.set(x,1.1,z+2);mist.scaling.set(1,.45,1);
+      mist.material=fallMat;mist.isPickable=false;
     }
-    const isleRock=mat(scene,"floating-isle-rock",new Color3(.36,.38,.36),.98);
-    const isleGrass=mat(scene,"floating-isle-grass",new Color3(.24,.42,.24),.95);
+    const isleRock=silhouetteMat("floating-isle-rock",new Color3(.32,.36,.34));
+    const isleGrass=silhouetteMat("floating-isle-grass",new Color3(.20,.38,.22));
+    const isleTree=silhouetteMat("floating-isle-tree",new Color3(.15,.33,.19));
     for(const [x,y,z,s] of [[-78,74,-165,1],[88,86,-185,1.25],[58,66,-205,.8]]) {
       const isle=MeshBuilder.CreateCylinder("floating-isle",{diameterTop:13*s,diameterBottom:1.2*s,height:7*s,tessellation:7},scene);
       isle.position.set(x,y,z);isle.material=isleRock;isle.isPickable=false;
       const cap=MeshBuilder.CreateCylinder("floating-isle-cap",{diameter:13.4*s,height:1.1*s,tessellation:9},scene);
       cap.position.set(x,y+3.8*s,z);cap.material=isleGrass;cap.isPickable=false;
       const crown=MeshBuilder.CreateSphere("floating-isle-tree",{diameter:5.2*s,segments:8},scene);
-      crown.position.set(x,y+7.6*s,z);crown.material=mats.leaves;crown.isPickable=false;
+      crown.position.set(x,y+7.6*s,z);crown.material=isleTree;crown.isPickable=false;
       cylinder(scene,"floating-isle-trunk",[x,y+5.2*s,z],.7*s,3.4*s,mats.trunk,7);
     }
     // Distant castle skyline on the cliff behind the palace: simple towers and
     // spires whose silhouettes close the view from the plaza, as in the
     // reference image. They sit beyond the walkable palace, so no collision
     // or interior space is affected.
-    const skylineStone=mat(scene,"distant-castle-stone",new Color3(.30,.36,.44),.95);
-    const skylineRoof=mat(scene,"distant-castle-roof",new Color3(.07,.13,.26),.8);
+    const skylineStone=silhouetteMat("distant-castle-stone",new Color3(.33,.41,.54));
+    const skylineRoof=silhouetteMat("distant-castle-roof",new Color3(.09,.15,.29));
     for(const [x,z,r,h] of [[-48,-218,7,78],[-24,-228,5.5,96],[0,-222,8,112],[26,-230,5.5,92],[50,-216,7,74]]) {
       const tower=MeshBuilder.CreateCylinder("distant-castle-tower",{diameter:r*2,height:h,tessellation:10},scene);
       tower.position.set(x,h/2,z);tower.material=skylineStone;tower.isPickable=false;
@@ -1552,7 +1675,7 @@ export async function createRoyalCity(engine, canvas) {
   questFace.position.set(-9.5,3.15,-12.78);questFace.rotation.y=0;questFace.material=questMat;
 
   // Grand civic fountain: carved limestone tiers, broad water basins and a welcoming stone gathering plaza.
-  const fountainStone=texturedMat(scene,"fountain-honed-limestone",new Color3(.72,.68,.59),"#b8ad98","#655b4c",.88);
+  const fountainStone=texturedMat(scene,"fountain-honed-limestone",new Color3(.56,.52,.45),"#a3987f","#5d5344",.88);
   const fountainEdge=mat(scene,"fountain-edge-highlight",new Color3(.84,.79,.68),.78);
   const fountainShadow=mat(scene,"fountain-recess-shadow",new Color3(.29,.27,.23),.96);
   const fountainWater=mat(scene,"clear-fountain-water",new Color3(.18,.48,.56),.12,.18);
@@ -1957,7 +2080,7 @@ export async function createRoyalCity(engine, canvas) {
   // crenellations, arched windows, buttresses, rooflines and royal banners.
   const royalPalaceStartIndex=scene.meshes.length;
   const cliffMat=texturedMat(scene,"castle-cliff-rock",new Color3(.34,.36,.35),"#555750","#292b28",.98);
-  const castleStone=texturedMat(scene,"castle-cut-limestone",new Color3(.91,.90,.86),"#e5e2d9","#aaa69d",.9);
+  const castleStone=texturedMat(scene,"castle-cut-limestone",new Color3(.38,.37,.34),"#c9c2b2","#8d8676",.9);
   const castleShadow=mat(scene,"castle-window-depth",new Color3(.12,.13,.13),.98);
   const castleRoof=texturedMat(scene,"castle-blue-slate",new Color3(.17,.21,.23),"#454d50","#171d20",.82);
   const castleGold=mat(scene,"castle-aged-gold",new Color3(.72,.52,.23),.34,.68);
@@ -2208,7 +2331,7 @@ export async function createRoyalCity(engine, canvas) {
 
   // Grand Baroque / German palace exterior: symmetry, monumental pavilions,
   // mansard rooflines, domes, sculpted stonework and a ceremonial staircase.
-  const palaceIvory=mat(scene,"palace-ivory-stone",new Color3(.83,.79,.69),.82);
+  const palaceIvory=mat(scene,"palace-ivory-stone",new Color3(.34,.33,.30),.85);
   const palaceGold=mat(scene,"palace-bright-gilding",new Color3(.86,.66,.30),.28,.78);
   const palaceBlue=mat(scene,"palace-mansard-blue",new Color3(.12,.18,.23),.38,.38);
   const palaceGlass=mat(scene,"palace-tall-window-glass",new Color3(.18,.27,.31),.18,.22);

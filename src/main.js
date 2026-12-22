@@ -21,11 +21,17 @@ async function boot() {
     powerPreference:"high-performance",
     adaptToDeviceRatio:true,
   });
-  // Strong mobile safety preset: retain geometry and textures, but render fewer
-  // pixels per frame. This is intentionally conservative for older iPhones.
-  let mobileScale=2.0;
+  // Mobile resolution: the scene was lightened by ~76% (triangles) in the
+  // previous pass, so spend that headroom on pixels. Start sharper than the
+  // old 2.0 preset and adapt in both directions (see the render loop):
+  // raise resolution while the frame rate holds, drop it fast when it does
+  // not. The floor/ceiling keep a safety valve for heat and GPU memory.
+  const MOBILE_SCALE_MIN=1.2;   // sharpest (closest to native device pixels)
+  const MOBILE_SCALE_MAX=3.4;   // softest emergency setting
+  let mobileScale=1.5;
   let lastScaleCheck=performance.now();
-  let stableSince=lastScaleCheck;
+  let lastScaleChange=lastScaleCheck;
+  const bootTime=lastScaleCheck;
   if(isTouch) engine.setHardwareScalingLevel(mobileScale);
   const world=await createRoyalCity(engine,canvas);
   const audio=createWorldAudio();
@@ -51,25 +57,33 @@ async function boot() {
   if(isTouch)mobileControls.classList.remove("hidden");
   else desktopHint.classList.remove("hidden");
 
-  // Keep all scene geometry and textures, but cap mobile rendering at 12 FPS
-  // to reduce sustained GPU heat and memory bandwidth.
+  // Cap mobile rendering at 30 FPS: smoother than the old 16 FPS cap while
+  // still bounding sustained GPU heat. Resolution (below) is the first
+  // thing traded away when a device cannot hold the frame rate.
   let lastMobileFrame=0;
   engine.runRenderLoop(()=>{
     if(document.hidden)return;
     const now=performance.now();
-    if(isTouch && now-lastMobileFrame<1000/16)return;
+    if(isTouch && now-lastMobileFrame<1000/30)return;
     const elapsed=lastMobileFrame?Math.min((now-lastMobileFrame)/1000,.1):engine.getDeltaTime()/1000;
     lastMobileFrame=now;
 
-    // Adaptive resolution is a safety valve for mobile GPUs. It never removes
-    // meshes, polygons, materials, animation, or world detail.
-    if(isTouch && now-lastScaleCheck>1800) {
+    // Two-way adaptive resolution. It never removes meshes, polygons,
+    // materials, animation, or world detail -- only pixel count changes.
+    // Drop resolution quickly when frames slip; raise it slowly (with a
+    // cooldown after every change) while 30 FPS holds, so the image stays
+    // as sharp as the device can sustain without oscillating.
+    if(isTouch && now-bootTime>4000 && now-lastScaleCheck>1500) {
       lastScaleCheck=now;
       const fps=engine.getFps();
-      if(fps<15 && mobileScale<3.6) {
-        mobileScale=Math.min(3.6,mobileScale+.2);
+      let next=mobileScale;
+      if(fps<23) next=Math.min(MOBILE_SCALE_MAX,mobileScale+.25);
+      else if(fps<27) next=Math.min(MOBILE_SCALE_MAX,mobileScale+.12);
+      else if(fps>=29.5 && now-lastScaleChange>6000) next=Math.max(MOBILE_SCALE_MIN,mobileScale-.12);
+      if(next!==mobileScale) {
+        mobileScale=next;
         engine.setHardwareScalingLevel(mobileScale);
-        stableSince=now;
+        lastScaleChange=now;
       }
     }
 
@@ -80,7 +94,7 @@ async function boot() {
     if(!document.hidden) {
       lastMobileFrame=0;
       lastScaleCheck=performance.now();
-      stableSince=lastScaleCheck;
+      lastScaleChange=lastScaleCheck;
     }
   });
   window.addEventListener("resize",()=>engine.resize(),{passive:true});
