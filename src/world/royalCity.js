@@ -310,6 +310,191 @@ function addBanner(scene, x, y, z, wood, cloth, phase=0) {
   return flag;
 }
 
+// ---- Shared interior furniture kit ----
+// One set of low-poly furniture builders reused by the palace hall, guild,
+// taverns, shops, library and baths, so every interior shares the same
+// crafted look instead of each room inventing its own tables. Parts are
+// unparented boxes/cylinders/spheres in shared materials, so the general
+// static batcher merges them by material x district cell. Local space:
+// the piece faces -z (chair back at +z, shelf front at -z); yaw rotates it.
+function furnOffset(cx,cz,yaw,lx,lz){
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  return [cx+lx*c+lz*s,cz-lx*s+lz*c];
+}
+function furnBox(scene,name,cx,cy,cz,yaw,lx,ly,lz,size,material){
+  const [x,z]=furnOffset(cx,cz,yaw,lx,lz);
+  return box(scene,name,[x,cy+ly,z],size,material,{rotation:yaw});
+}
+function furnCyl(scene,name,cx,cy,cz,yaw,lx,ly,lz,diameter,height,material,tess=10){
+  const [x,z]=furnOffset(cx,cz,yaw,lx,lz);
+  return cylinder(scene,name,[x,cy+ly,z],diameter,height,material,Math.min(tess,9));
+}
+function furnSphere(scene,name,cx,cy,cz,yaw,lx,ly,lz,size,material,segments=8){
+  const [x,z]=furnOffset(cx,cz,yaw,lx,lz);
+  const mesh=MeshBuilder.CreateSphere(name,{diameter:1,segments:Math.min(segments,7)},scene);
+  mesh.position.set(x,cy+ly,z);mesh.scaling.set(size[0],size[1],size[2]);
+  mesh.rotation.y=yaw;mesh.material=material;mesh.isPickable=false;return mesh;
+}
+function addChair(scene,x,y,z,yaw,mats,seatMat){
+  const seat=seatMat||mats.woodLight;
+  furnBox(scene,"interior-chair-seat",x,y,z,yaw,0,.46,0,[.52,.09,.5],seat);
+  furnBox(scene,"interior-chair-cushion",x,y,z,yaw,0,.525,0,[.46,.06,.44],mats.banner);
+  for(const dx of [-.21,.21])for(const dz of [-.2,.2])
+    furnBox(scene,"interior-chair-leg",x,y,z,yaw,dx,.22,dz,[.07,.45,.07],mats.wood);
+  for(const dx of [-.21,.21])
+    furnBox(scene,"interior-chair-back-post",x,y,z,yaw,dx,.78,.23,[.07,.72,.07],mats.wood);
+  furnBox(scene,"interior-chair-back-top",x,y,z,yaw,0,1.1,.23,[.52,.14,.07],seat);
+  furnBox(scene,"interior-chair-back-slat",x,y,z,yaw,0,.84,.23,[.44,.1,.05],seat);
+}
+function addStool(scene,x,y,z,mats,seatMat){
+  furnCyl(scene,"interior-stool-seat",x,y,z,0,0,.52,0,.52,.09,seatMat||mats.woodLight,12);
+  for(const [dx,dz] of [[-.18,-.18],[.18,-.18],[-.18,.18],[.18,.18]])
+    furnBox(scene,"interior-stool-leg",x,y,z,0,dx,.25,dz,[.07,.5,.07],mats.wood);
+  furnCyl(scene,"interior-stool-ring",x,y,z,0,0,.16,0,.46,.04,mats.gold,12);
+}
+function addTable(scene,x,y,z,yaw,w,d,mats,topMat){
+  furnBox(scene,"interior-table-top",x,y,z,yaw,0,.74,0,[w,.09,d],topMat||mats.woodLight);
+  furnBox(scene,"interior-table-apron",x,y,z,yaw,0,.64,0,[w-.24,.14,d-.24],mats.wood);
+  for(const dx of [-1,1])for(const dz of [-1,1])
+    furnBox(scene,"interior-table-leg",x,y,z,yaw,dx*(w/2-.14),.36,dz*(d/2-.14),[.11,.72,.11],mats.wood);
+}
+function addRoundTable(scene,x,y,z,r,mats,topMat){
+  furnCyl(scene,"interior-round-table-top",x,y,z,0,0,.74,0,r*2,.09,topMat||mats.woodLight,16);
+  furnCyl(scene,"interior-round-table-pedestal",x,y,z,0,0,.38,0,.16,.68,mats.wood,10);
+  furnCyl(scene,"interior-round-table-foot",x,y,z,0,0,.05,0,r*1.1,.09,mats.wood,14);
+}
+function addCandle(scene,x,y,z,mats,scale=1){
+  furnCyl(scene,"interior-candle-holder",x,y,z,0,0,.03*scale,0,.17*scale,.06*scale,mats.gold,10);
+  furnCyl(scene,"interior-candle-wax",x,y,z,0,0,.17*scale,0,.075*scale,.24*scale,mats.trim,8);
+  furnSphere(scene,"interior-candle-glow",x,y,z,0,0,.34*scale,0,[.07,.13,.07].map(v=>v*scale),mats.lantern,5);
+}
+function addBookStack(scene,x,y,z,yaw,mats,count=3){
+  const cols=[mats.banner,mats.flowers,mats.green,mats.woodLight];
+  for(let i=0;i<count;i++){
+    const book=furnBox(scene,"interior-book-stack-volume",x,y,z,yaw,(i%2? .02:-.02),.035+i*.07,0,[.34-i*.03,.065,.25-i*.02],cols[i%cols.length]);
+    furnBox(scene,"interior-book-stack-pages",x,y,z,yaw,.012,.035+i*.07,0,[.31-i*.03,.045,.22-i*.02],mats.trim);
+  }
+}
+function addOpenBook(scene,x,y,z,yaw,mats){
+  for(const side of [-1,1]){
+    const page=furnBox(scene,"interior-open-book-page",x,y,z,yaw,side*.14,.035,0,[.28,.025,.36],mats.trim);
+    page.rotation.z=side*-.10;
+    furnBox(scene,"interior-open-book-cover",x,y,z,yaw,side*.145,.012,0,[.30,.02,.38],mats.flowers);
+  }
+}
+function addShelfUnit(scene,x,y,z,yaw,w,h,mats,kind="books",palette){
+  const cols=palette||[mats.banner,mats.flowers,mats.green,mats.woodLight,mats.gold];
+  furnBox(scene,"interior-shelf-back",x,y,z,yaw,0,h/2,.17,[w,h,.07],mats.wood);
+  for(const side of [-1,1])
+    furnBox(scene,"interior-shelf-side",x,y,z,yaw,side*(w/2-.06),h/2,0,[.12,h,.42],mats.wood);
+  furnBox(scene,"interior-shelf-crown",x,y,z,yaw,0,h+.05,0,[w+.16,.12,.5],mats.woodLight);
+  furnBox(scene,"interior-shelf-plinth",x,y,z,yaw,0,.09,0,[w+.1,.18,.48],mats.wood);
+  const levels=Math.max(2,Math.round(h/.62));
+  for(let level=0;level<levels;level++){
+    const sy=.24+level*((h-.45)/levels);
+    furnBox(scene,"interior-shelf-board",x,y,z,yaw,0,sy,0,[w-.16,.06,.4],mats.woodLight);
+    const slots=Math.floor((w-.35)/.24);
+    for(let i=0;i<slots;i++){
+      const lx=-w/2+.3+i*.24, pick=(i*7+level*3)%11;
+      if(pick===10) continue; // a breathing gap in the row
+      if(kind==="bottles"){
+        furnCyl(scene,"interior-shelf-bottle",x,y,z,yaw,lx,sy+.2,-.02,.15,.34,cols[(i+level)%cols.length],8);
+        furnCyl(scene,"interior-shelf-bottle-neck",x,y,z,yaw,lx,sy+.42,-.02,.06,.12,mats.gold,6);
+      }else if(kind==="jars"){
+        furnCyl(scene,"interior-shelf-jar",x,y,z,yaw,lx,sy+.16,-.02,.19,.27,cols[(i+level)%cols.length],10);
+        furnCyl(scene,"interior-shelf-jar-lid",x,y,z,yaw,lx,sy+.32,-.02,.2,.05,mats.wood,10);
+      }else if(kind==="bread"){
+        furnSphere(scene,"interior-shelf-loaf",x,y,z,yaw,lx,sy+.14,-.02,[.22,.19,.32],mats.woodLight,8);
+      }else if(kind==="towels"){
+        furnBox(scene,"interior-shelf-towel",x,y,z,yaw,lx,sy+.12,-.02,[.2,.17,.3],i%2?mats.trim:mats.banner);
+      }else{
+        const bh=.34+((i*13+level*7)%5)*.035;
+        furnBox(scene,"interior-shelf-book",x,y,z,yaw,lx,sy+.03+bh/2,-.02,[.15,bh,.27],cols[(i+level)%cols.length]);
+        if(i%3===0)furnBox(scene,"interior-shelf-book-band",x,y,z,yaw,lx,sy+.03+bh*.72,-.165,[.1,.035,.012],mats.gold);
+      }
+    }
+  }
+}
+function addRug(scene,x,y,z,yaw,w,d,mat,borderMat){
+  furnBox(scene,"interior-rug",x,y,z,yaw,0,.025,0,[w,.035,d],mat);
+  furnBox(scene,"interior-rug-inner",x,y,z,yaw,0,.045,0,[w-.5,.02,d-.5],borderMat);
+  furnBox(scene,"interior-rug-center",x,y,z,yaw,0,.06,0,[w-1.1,.015,d-1.1],mat);
+}
+function addPainting(scene,x,y,z,yaw,w,h,mats,canvasMat){
+  furnBox(scene,"interior-painting-frame",x,y,z,yaw,0,0,0,[w+.18,h+.18,.09],mats.gold);
+  furnBox(scene,"interior-painting-canvas",x,y,z,yaw,0,0,-.055,[w,h,.04],canvasMat||mats.banner);
+  furnSphere(scene,"interior-painting-hills",x,y,z,yaw,0,-h*.26,-.085,[w*.9,h*.5,.03],mats.green,8);
+  furnSphere(scene,"interior-painting-sun",x,y,z,yaw,w*.24,h*.2,-.09,[.3,.3,.03],mats.gold,8);
+  furnBox(scene,"interior-painting-tower",x,y,z,yaw,-w*.22,-h*.05,-.09,[.16,h*.42,.03],mats.trim);
+  furnCyl(scene,"interior-painting-crest",x,y,z,yaw,0,h/2+.2,-.04,.22,.06,mats.gold,8).rotation.x=Math.PI/2;
+}
+function addPlantPot(scene,x,y,z,mats,scale=1){
+  const pot=furnCyl(scene,"interior-plant-pot",x,y,z,0,0,.26*scale,0,.52*scale,.52*scale,mats.flowers,10);
+  furnCyl(scene,"interior-plant-soil",x,y,z,0,0,.53*scale,0,.44*scale,.07*scale,mats.wood,10);
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    furnSphere(scene,"interior-plant-leaf",x,y,z,0,Math.cos(a)*.24*scale,(.85+(i%3)*.16)*scale,Math.sin(a)*.24*scale,[.34,.5,.34].map(v=>v*scale),i%2?mats.green:mats.leaves,7);
+  }
+  furnSphere(scene,"interior-plant-crown",x,y,z,0,0,1.12*scale,0,[.55,.62,.55].map(v=>v*scale),mats.green,8);
+}
+function addSofa(scene,x,y,z,yaw,mats,clothMat){
+  const cloth=clothMat||mats.banner;
+  furnBox(scene,"interior-sofa-base",x,y,z,yaw,0,.34,0,[1.9,.42,.82],cloth);
+  furnBox(scene,"interior-sofa-back",x,y,z,yaw,0,.82,.34,[1.9,.78,.24],cloth);
+  for(const side of [-1,1]){
+    furnBox(scene,"interior-sofa-arm",x,y,z,yaw,side*.88,.62,0,[.24,.62,.82],cloth);
+    furnBox(scene,"interior-sofa-cushion",x,y,z,yaw,side*.42,.58,-.04,[.78,.16,.62],mats.trim);
+    furnBox(scene,"interior-sofa-pillow",x,y,z,yaw,side*.62,.78,.18,[.4,.42,.16],side<0?mats.flowers:mats.gold);
+    for(const dz of [-.3,.3])furnCyl(scene,"interior-sofa-foot",x,y,z,yaw,side*.8,.06,dz,.09,.12,mats.gold,8);
+  }
+}
+function addBed(scene,x,y,z,yaw,mats,blanketMat){
+  furnBox(scene,"interior-bed-frame",x,y,z,yaw,0,.3,0,[1.25,.42,2.25],mats.wood);
+  furnBox(scene,"interior-bed-mattress",x,y,z,yaw,0,.58,0,[1.12,.22,2.1],mats.trim);
+  furnBox(scene,"interior-bed-blanket",x,y,z,yaw,0,.68,.34,[1.16,.14,1.35],blanketMat||mats.banner);
+  furnBox(scene,"interior-bed-pillow",x,y,z,yaw,0,.72,-.82,[.78,.16,.46],mats.trim);
+  furnBox(scene,"interior-bed-headboard",x,y,z,yaw,0,.85,-1.14,[1.3,1.25,.12],mats.woodLight);
+  for(const dx of [-.55,.55])for(const dz of [-1.02,1.02])
+    furnBox(scene,"interior-bed-post",x,y,z,yaw,dx,.55,dz,[.1,1.1,.1],mats.wood);
+}
+function addCrate(scene,x,y,z,yaw,mats,scale=1){
+  furnBox(scene,"interior-crate",x,y,z,yaw,0,.34*scale,0,[.72,.68,.72].map(v=>v*scale),mats.woodLight);
+  for(const dz of [-.37,.37])for(const ly of [.14,.54])
+    furnBox(scene,"interior-crate-batten",x,y,z,yaw,0,ly*scale,dz*scale,[.76,.09,.04].map(v=>v*scale),mats.wood);
+}
+function addSack(scene,x,y,z,mats,scale=1){
+  furnSphere(scene,"interior-sack",x,y,z,0,0,.34*scale,0,[.62,.72,.55].map(v=>v*scale),mats.trim,8);
+  furnCyl(scene,"interior-sack-neck",x,y,z,0,0,.72*scale,0,.3*scale,.18*scale,mats.woodLight,8);
+}
+function addBasket(scene,x,y,z,mats,kind="fruit"){
+  furnCyl(scene,"interior-basket",x,y,z,0,0,.2,0,.62,.4,mats.woodLight,10);
+  furnCyl(scene,"interior-basket-rim",x,y,z,0,0,.42,0,.66,.07,mats.wood,10);
+  const cols=kind==="bread"?[mats.trim]:[mats.flowers,mats.gold,mats.green];
+  for(let i=0;i<5;i++){
+    const a=i*Math.PI*2/5;
+    furnSphere(scene,"interior-basket-contents",x,y,z,0,Math.cos(a)*.16,.5,Math.sin(a)*.16,kind==="bread"?[.3,.16,.18]:[.17,.17,.17],cols[i%cols.length],7);
+  }
+}
+function addCounter(scene,x,y,z,yaw,w,mats,frontMat){
+  furnBox(scene,"interior-counter-body",x,y,z,yaw,0,.55,0,[w,1.1,.85],mats.wood);
+  furnBox(scene,"interior-counter-top",x,y,z,yaw,0,1.14,0,[w+.24,.1,1.05],mats.woodLight);
+  furnBox(scene,"interior-counter-front",x,y,z,yaw,0,.55,-.45,[w-.5,.72,.05],frontMat||mats.banner);
+  for(let i=0;i<Math.max(2,Math.floor(w/1.1));i++)
+    furnBox(scene,"interior-counter-post",x,y,z,yaw,-w/2+.35+i*(w-.7)/Math.max(1,Math.floor(w/1.1)-1),.55,-.47,[.1,.9,.05],mats.gold);
+}
+function addEasel(scene,x,y,z,yaw,mats,canvasMat){
+  for(const side of [-1,1]){
+    const leg=furnBox(scene,"interior-easel-leg",x,y,z,yaw,side*.42,.85,0,[.08,1.8,.08],mats.wood);
+    leg.rotation.z=side*.16;
+  }
+  const back=furnBox(scene,"interior-easel-back-leg",x,y,z,yaw,0,.8,.3,[.08,1.7,.08],mats.wood);
+  back.rotation.x=.3;
+  furnBox(scene,"interior-easel-canvas",x,y,z,yaw,0,1.25,-.06,[1.05,1.3,.06],canvasMat||mats.trim);
+  furnSphere(scene,"interior-easel-painting",x,y,z,yaw,-.12,1.38,-.11,[.55,.7,.03],mats.banner,8);
+  furnSphere(scene,"interior-easel-painting-accent",x,y,z,yaw,.24,1.02,-.11,[.34,.4,.03],mats.flowers,8);
+  furnBox(scene,"interior-easel-ledge",x,y,z,yaw,0,.56,-.12,[1.15,.08,.16],mats.woodLight);
+}
+
 function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
   const {x,z,w,d,h,name,sign,interior=false} = cfg;
   const front=z+d/2;
@@ -399,7 +584,7 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
   if(interior) {
     box(scene,name+"-inside-floor",[x,.08,z],[w-.5,.12,d-.5],mats.floor);
     // Interior architecture: visible ceiling structure, carved beams, wall lamps and real furniture silhouettes.
-    box(scene,name+"-interior-plinth",[x,.18,z],[w-.65,.22,d-.65],mats.trim);
+    box(scene,name+"-interior-plinth",[x,.18,z],[w-.65,.22,d-.65],mats.wood);
     for(const side of [-1,1]) {
       for(let zz=z-d*.34;zz<=z+d*.34;zz+=d*.34) {
         box(scene,name+"-interior-pier",[x+side*(w/2-.65),h*.43,zz],[.42,h*.86,.48],mats.woodLight);
@@ -411,7 +596,8 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
       const beam=box(scene,name+"-exposed-ceiling-beam",[x,h-.18,zz],[w-.4,.32,.42],mats.wood);
       beam.receiveShadows=true;
     }
-    if(name!=="The Velvet Rose") {
+    const isShopInterior=["The Hearthstone Bakery","The Royal Apothecary","St Martha Infirmary","The Moonlit Atelier"].includes(name);
+    if(name!=="The Velvet Rose"&&!isShopInterior) {
     for(let i=0;i<4;i++) {
       const tx=x-4.5+i*3;
       box(scene,name+"-interior-table",[tx,.98,z+1.25],[1.85,.20,1.35],mats.woodLight);
@@ -724,6 +910,21 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
         const knob=MeshBuilder.CreateSphere("velvet-rose-private-door-knob",{diameter:.16,segments:10},scene);
         knob.position.set(dx+.72,1.8,dz-.02);knob.material=brass;
       }
+      // Salon dressing: roses, candles and books on the low tables,
+      // framed art and plants soften the lounge (kept tasteful).
+      for(let side of [-1,1])for(let row=0;row<2;row++){
+        const ax=x+(side<0?0.3:5.35),az=z-1.1-row*4.25;
+        addCandle(scene,ax-.38,.78,az+1.45,mats,1.05);
+        addBookStack(scene,ax+.36,.78,az+1.42,.35,mats,2);
+        furnCyl(scene,"velvet-rose-table-vase",ax,.78,az+1.62,0,0,.16,0,.2,.32,brass,10);
+        furnSphere(scene,"velvet-rose-table-roses",ax,.78,az+1.62,0,0,.44,0,[.36,.3,.36],wineLight,8);
+      }
+      addPainting(scene,x-w/2+.48,4.4,z+2.2,-Math.PI/2,1.8,2.4,mats,wine);
+      addPainting(scene,x+w/2-.48,4.4,z+2.2,Math.PI/2,1.8,2.4,mats,plum);
+      addPlantPot(scene,x-3.4,.14,z+d/2-1.4,mats,1.25);
+      addPlantPot(scene,x+3.4,.14,z+d/2-1.4,mats,1.25);
+      addCandle(scene,x-1.8,2.06,z-d*.34,mats,1.2);
+      addBookStack(scene,x+1.9,2.06,z-d*.34,-.3,mats,3);
       obstacles.push({x:x,z:z-d*.34,r:2.5});
     } else if(name==="The Copper Stag Tavern" || name==="The Lantern and Lark" || name==="The Fox and Fir") {
       // Tavern-specific hearth, chimney breast, glowing embers and beer service details.
@@ -787,6 +988,38 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
         pot.position.set(x-2.8+j*1.0,5.65,z-d*.12);pot.material=tavernCopper;
         cylinder(scene,name+"-pot-hook",[x-2.8+j*1.0,6.0,z-d*.12],.045,.55,tavernOak,8);
       }
+      // Lived-in taproom layer: candlelit round table by the hearth, coat
+      // rack by the door, barrels and crates, wall plates and a dartboard.
+      addRug(scene,x,.14,z-.6,0,Math.min(w-3,9),4.6,tavernLeather,mats.woodLight);
+      addRoundTable(scene,x+w/2-2.3,.14,z-d/2+2.6,.78,mats,tavernOak);
+      addChair(scene,x+w/2-3.5,.14,z-d/2+2.6,-Math.PI/2,mats,tavernLeather);
+      addChair(scene,x+w/2-2.3,.14,z-d/2+3.8,Math.PI,mats,tavernLeather);
+      addCandle(scene,x+w/2-2.3,.92,z-d/2+2.6,mats,1.1);
+      addBasket(scene,x+w/2-2.75,.92,z-d/2+2.35,mats,"bread");
+      obstacles.push({x:x+w/2-2.3,z:z-d/2+2.6,r:.95});
+      cylinder(scene,name+"-coat-rack-post",[x-w/2+1.1,1.15,z+d/2-1.3],.13,2.1,tavernOak,8);
+      for(let peg=0;peg<4;peg++){
+        const a=peg*Math.PI/2+.4;
+        box(scene,name+"-coat-rack-peg",[x-w/2+1.1+Math.cos(a)*.3,2.0,z+d/2-1.3+Math.sin(a)*.3],[.5,.07,.07],tavernOak,{rotation:-a});
+      }
+      furnSphere(scene,name+"-hanging-cloak",x-w/2+1.42,.2,z+d/2-1.15,0,0,1.25,0,[.5,.95,.28],mats.banner,8);
+      addBarrel(scene,x-w/2+1.0,z-d/2+1.1,mats.wood,mats.gold);
+      addBarrel(scene,x-w/2+2.1,z-d/2+.95,mats.wood,mats.gold);
+      addCrate(scene,x+w/2-1.0,.14,z+d/2-1.2,.3,mats,1);
+      addCrate(scene,x+w/2-1.05,.82,z+d/2-1.25,-.2,mats,.8);
+      obstacles.push({x:x-w/2+1.5,z:z-d/2+1.0,r:1.0},{x:x+w/2-1.0,z:z+d/2-1.2,r:.8});
+      for(let i=0;i<3;i++)
+        furnCyl(scene,name+"-wall-plate",x-w/2+.42,3.1+i*.15,z-1.8+i*1.7,0,0,0,0,.72,.06,i%2?tavernCopper:mats.trim,14).rotation.z=Math.PI/2;
+      furnCyl(scene,name+"-dartboard",x+w/2-.42,3.2,z+2.6,0,0,0,0,.95,.09,tavernLeather,16).rotation.z=Math.PI/2;
+      furnCyl(scene,name+"-dartboard-center",x+w/2-.5,3.2,z+2.6,0,0,0,0,.34,.1,mats.flowers,12).rotation.z=Math.PI/2;
+      addPainting(scene,x+1.5,3.6,z-d/2+.42,Math.PI,1.7,2.1,mats,mats.green);
+      for(const mx of [-1.2,1.2])addCandle(scene,hx+mx,2.16,hz-.45,mats,1.2);
+      for(let log=0;log<3;log++){
+        const fireLog=cylinder(scene,name+"-hearth-log",[hx+(log-1)*.34,.62,hz-.55],.17,1.35,tavernOak,8);
+        fireLog.rotation.z=Math.PI/2;fireLog.rotation.y=(log-1)*.22;
+      }
+      for(const side of [-1,1])
+        box(scene,name+"-hearth-andiron",[hx+side*.85,.55,hz-.62],[.1,.55,.7],tavernCopper);
     } else if(name==="Adventurers Guild") {
       // A bustling, warm timber guild inspired by classic fantasy adventurer halls:
       // a broad reception counter, crowded quest wall, long communal tables and trophies.
@@ -963,6 +1196,196 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
         }
         for(let line=0;line<4;line++)
           box(scene,"guild-scroll-writing",[px-.15,py+.34-line*.22,z-d/2+.04],[.95-(line%2)*.2,.025,.035],guildOak);
+      }
+      // Adventure-ready layer: central runner, armour stand, training
+      // dummy, packs and scrolls by the benches, hearth armchairs.
+      addRug(scene,x,.14,z+1.5,0,4.2,13,guildLeather,mats.woodLight);
+      const armourX=x-10.6,armourZ=z-d/2+3.2;
+      // Large parchment requests pinned across the quest board face.
+      for(let i=0;i<8;i++){
+        const nx=x-3.6+(i%4)*2.4,ny=8.3-Math.floor(i/4)*2.15;
+        box(scene,"guild-board-notice",[nx,ny,z-d/2+.62],[1.2,1.55,.05],mats.trim);
+        box(scene,"guild-board-notice-ink",[nx,ny+.34,z-d/2+.66],[.88,.13,.03],mats.wood);
+        box(scene,"guild-board-notice-ink",[nx,ny+.05,z-d/2+.66],[.72,.11,.03],mats.wood);
+        box(scene,"guild-board-notice-ink",[nx,ny-.22,z-d/2+.66],[.8,.11,.03],mats.wood);
+        cylinder(scene,"guild-board-notice-seal",[nx+.34,ny-.52,z-d/2+.68],.22,.05,mats.flowers,10).rotation.x=Math.PI/2;
+      }
+      cylinder(scene,"guild-armour-stand-post",[armourX,1.05,armourZ],.12,1.9,guildOak,8);
+      furnSphere(scene,"guild-armour-breastplate",armourX,.14,armourZ,0,0,1.45,0,[.62,.78,.4],guildIron,10);
+      furnSphere(scene,"guild-armour-helmet",armourX,.14,armourZ,0,0,2.05,0,[.4,.44,.4],guildIron,10);
+      box(scene,"guild-armour-plume",[armourX,2.42,armourZ],[.1,.3,.55],mats.flowers);
+      for(const side of [-1,1])furnSphere(scene,"guild-armour-pauldron",armourX,.14,armourZ,0,side*.4,1.72,0,[.3,.24,.3],guildIron,8);
+      furnCyl(scene,"guild-armour-shield",armourX-.62,.14,armourZ-.25,0,0,.75,0,.85,.09,mats.banner,14).rotation.x=Math.PI/2;
+      obstacles.push({x:armourX,z:armourZ,r:.85});
+      const dummyX=x+10.8,dummyZ=z+4.6;
+      cylinder(scene,"guild-training-dummy-post",[dummyX,1.0,dummyZ],.16,2.0,guildOak,8);
+      furnSphere(scene,"guild-training-dummy-body",dummyX,.14,dummyZ,0,0,1.35,0,[.62,.95,.45],guildParchment,9);
+      furnSphere(scene,"guild-training-dummy-head",dummyX,.14,dummyZ,0,0,2.1,0,[.36,.4,.36],guildParchment,8);
+      box(scene,"guild-training-dummy-arm",[dummyX,1.62,dummyZ],[1.5,.12,.12],guildOak);
+      obstacles.push({x:dummyX,z:dummyZ,r:.8});
+      for(const [px,pz] of [[x-6.2,z+3.6],[x+6.2,z-2.6],[x-6.2,z-5.8]]){
+        furnSphere(scene,"guild-adventurer-pack",px,.14,pz,.4,0,.42,0,[.55,.8,.4],guildLeather,8);
+        furnBox(scene,"guild-pack-bedroll",px,.14,pz,.4,0,.9,0,[.5,.16,.3],mats.green);
+        furnBox(scene,"guild-pack-pouch",px,.14,pz,.4,0,.45,-.24,[.3,.34,.1],guildOak);
+      }
+      addCrate(scene,x-12.2,.14,z+d/2-1.4,.2,mats,1.1);
+      addCrate(scene,x-12.25,1.0,z+d/2-1.45,-.15,mats,.85);
+      addBarrel(scene,x+12.2,z+d/2-1.3,mats.wood,mats.gold);
+      addBarrel(scene,x+11.1,z+d/2-1.1,mats.wood,mats.gold);
+      obstacles.push({x:x-12.2,z:z+d/2-1.4,r:.9},{x:x+11.65,z:z+d/2-1.2,r:1.0});
+      addSofa(scene,x+8.8,.14,z+5.3,Math.PI,mats,guildLeather);
+      addRoundTable(scene,x+8.8,.14,z+6.55,.55,mats,guildOak);
+      addCandle(scene,x+8.8,.92,z+6.55,mats,1.1);
+      obstacles.push({x:x+8.8,z:z+5.3,r:1.15});
+      for(let i=0;i<4;i++)
+        furnCyl(scene,"guild-counter-potion",x-3+i*2,.14,z-d/2+2.4,0,0,2.45,0,.2,.42,[mats.green,mats.banner,mats.flowers,guildCopper][i],8);
+      addBookStack(scene,x+3.4,2.32,z-d/2+2.3,.3,mats,4);
+      addPainting(scene,x-8,5.6,z+d/2-.45,0,2.2,2.8,mats,mats.green);
+      addPainting(scene,x+8,5.6,z+d/2-.45,0,2.2,2.8,mats,mats.banner);
+    } else if(isShopInterior) {
+      // Civic interiors get their own trade furniture instead of the
+      // generic taproom tables: bread shelves and an oven for the bakery,
+      // bottle walls for the apothecary, beds for the infirmary, easels
+      // for the atelier. Shared kit, shared materials, clear door aisle.
+      const floorY=.14, rearZ=z-d/2, frontZ=z+d/2;
+      const pendant=(px,pz)=>{
+        cylinder(scene,name+"-pendant-chain",[px,h-1.15,pz],.05,2.1,mats.wood,6);
+        const shade=MeshBuilder.CreateCylinder(name+"-pendant-shade",{diameterTop:.22,diameterBottom:.72,height:.5,tessellation:12},scene);
+        shade.position.set(px,h-2.35,pz);shade.material=mats.gold;shade.isPickable=false;
+        furnSphere(scene,name+"-pendant-glow",px,h-2.62,pz,0,0,0,0,[.3,.3,.3],mats.lantern,8);
+      };
+      pendant(x,z-2);pendant(x,z+2.5);
+      if(name==="The Hearthstone Bakery"){
+        addRug(scene,x,floorY,z+2.2,0,7.5,5,mats.flowers,mats.trim);
+        addShelfUnit(scene,x-4.6,floorY,rearZ+.55,Math.PI,5.4,2.7,mats,"bread");
+        addShelfUnit(scene,x+1.8,floorY,rearZ+.55,Math.PI,4.6,2.7,mats,"bread");
+        // Stone oven with a glowing mouth, logs and a baker's peel.
+        box(scene,"bakery-oven-body",[x+6.3,1.25,rearZ+1.15],[2.7,2.5,1.9],mats.trim);
+        box(scene,"bakery-oven-mouth",[x+6.3,1.05,rearZ+2.12],[1.5,1.15,.1],mats.dark);
+        furnSphere(scene,"bakery-oven-fire",x+6.05,.55,rearZ+2.16,0,0,.3,0,[.4,.55,.12],mats.lantern,8);
+        furnSphere(scene,"bakery-oven-fire",x+6.55,.55,rearZ+2.16,0,0,.38,0,[.34,.68,.12],mats.lantern,8);
+        box(scene,"bakery-oven-log",[x+6.3,.72,rearZ+2.18],[.95,.16,.14],mats.wood);
+        box(scene,"bakery-oven-hood",[x+6.3,2.75,rearZ+1.15],[3.0,.45,2.1],mats.wood);
+        cylinder(scene,"bakery-oven-chimney",[x+6.3,3.9,rearZ+1.0],.55,2.0,mats.trim,10);
+        for(let log=0;log<3;log++)addCrate(scene,x+5.1+log*.55,floorY,rearZ+2.7,log*.4,mats,.55);
+        obstacles.push({x:x+6.3,z:rearZ+1.15,r:1.65});
+        addCounter(scene,x-1.2,floorY,z-2.4,Math.PI,7.2,mats,mats.flowers);
+        for(const cx of [-3.6,-1.2,1.2])obstacles.push({x:x+cx,z:z-2.4,r:1.05});
+        addBasket(scene,x-3.4,1.32,z-2.4,mats,"bread");
+        addBasket(scene,x+.6,1.32,z-2.4,mats,"fruit");
+        furnCyl(scene,"bakery-cake-stand",x-1.4,1.32,z-2.4,0,0,.16,0,.55,.3,mats.gold,12);
+        furnSphere(scene,"bakery-cake",x-1.4,1.32,z-2.4,0,0,.48,0,[.62,.34,.62],mats.trim,10);
+        furnSphere(scene,"bakery-cake-top",x-1.4,1.32,z-2.4,0,0,.68,0,[.44,.22,.44],mats.flowers,10);
+        addShelfUnit(scene,x-w/2+.55,floorY,z-1,-Math.PI/2,4.6,2.5,mats,"jars");
+        for(let i=0;i<3;i++)addSack(scene,x+w/2-1.1,floorY,z-2.6+i*1.05,mats,1);
+        addCrate(scene,x+w/2-1.2,floorY,z+.9,.25,mats,1);
+        addBasket(scene,x+w/2-1.2,1.0,z+.9,mats,"bread");
+        obstacles.push({x:x+w/2-1.1,z:z-1.6,r:1.0});
+        for(const side of [-1,1]){
+          addRoundTable(scene,x+side*4.7,floorY,z+3.5,.78,mats);
+          addChair(scene,x+side*4.7-1.15,floorY,z+3.5,-Math.PI/2,mats);
+          addChair(scene,x+side*4.7+1.15,floorY,z+3.5,Math.PI/2,mats);
+          addCandle(scene,x+side*4.7,.92,z+3.5,mats,1);
+          addBasket(scene,x+side*4.7+.35,.92,z+3.3,mats,"bread");
+          obstacles.push({x:x+side*4.7,z:z+3.5,r:1.0});
+          addPlantPot(scene,x+side*6.9,floorY,frontZ-1.3,mats,1.1);
+        }
+        addPainting(scene,x-1.2,3.7,rearZ+.42,Math.PI,2.4,1.5,mats,mats.flowers);
+        for(const hx of [-4,0,4]){
+          cylinder(scene,"bakery-herb-string",[x+hx,4.55,z+.6],.03,.9,mats.wood,5);
+          furnSphere(scene,"bakery-herb-bundle",x+hx,3.75,z+.6,0,0,0,0,[.42,.72,.42],mats.green,7);
+        }
+      }else if(name==="The Royal Apothecary"){
+        addRug(scene,x,floorY,z+1.6,0,7,5.4,mats.green,mats.gold);
+        addShelfUnit(scene,x-3.9,floorY,rearZ+.55,Math.PI,6.2,3.1,mats,"bottles");
+        addShelfUnit(scene,x+3.9,floorY,rearZ+.55,Math.PI,6.2,3.1,mats,"jars");
+        addShelfUnit(scene,x-w/2+.55,floorY,z-1.2,-Math.PI/2,4.8,2.8,mats,"bottles");
+        addShelfUnit(scene,x+w/2-.55,floorY,z-1.2,Math.PI/2,4.8,2.8,mats,"books");
+        addCounter(scene,x,floorY,z-1.1,Math.PI,6.4,mats,mats.green);
+        for(const cx of [-2.2,0,2.2])obstacles.push({x:x+cx,z:z-1.1,r:1.0});
+        furnCyl(scene,"apothecary-mortar",x-1.8,1.32,z-1.1,0,0,.12,0,.44,.24,mats.trim,12);
+        furnSphere(scene,"apothecary-mortar-herbs",x-1.8,1.32,z-1.1,0,0,.26,0,[.32,.14,.32],mats.green,8);
+        cylinder(scene,"apothecary-scale-post",[x+.4,1.75,z-1.1],.06,.85,mats.gold,8);
+        box(scene,"apothecary-scale-beam",[x+.4,2.18,z-1.1],[1.15,.06,.06],mats.gold);
+        for(const side of [-1,1])furnCyl(scene,"apothecary-scale-pan",x+.4+side*.52,1.9,z-1.1,0,0,0,0,.34,.07,mats.gold,12);
+        addBookStack(scene,x+2.1,1.32,z-1.1,-.25,mats,4);
+        addCandle(scene,x+2.9,1.32,z-1.25,mats,1.15);
+        addTable(scene,x-4.4,floorY,z+3.2,0,2.2,1.1,mats);
+        addChair(scene,x-4.4,floorY,z+4.25,0,mats);
+        addOpenBook(scene,x-4.7,.92,z+3.2,.2,mats);
+        addCandle(scene,x-3.7,.92,z+3.0,mats,1);
+        obstacles.push({x:x-4.4,z:z+3.2,r:1.05});
+        addSofa(scene,x+4.3,floorY,z+3.4,Math.PI,mats,mats.green);
+        addRoundTable(scene,x+4.3,floorY,z+2.15,.52,mats);
+        addCandle(scene,x+4.3,.92,z+2.15,mats,1);
+        obstacles.push({x:x+4.3,z:z+3.2,r:1.2});
+        for(const hx of [-3.2,0,3.2]){
+          cylinder(scene,"apothecary-herb-string",[x+hx,4.4,z+.4],.03,.85,mats.wood,5);
+          furnSphere(scene,"apothecary-herb-bundle",x+hx,3.62,z+.4,0,0,0,0,[.4,.68,.4],mats.leaves,7);
+        }
+        addPlantPot(scene,x-6.2,floorY,frontZ-1.2,mats,1.15);
+        addPlantPot(scene,x+6.2,floorY,frontZ-1.2,mats,.95);
+        addPainting(scene,x,4.15,rearZ+.42,Math.PI,2.0,1.4,mats,mats.green);
+      }else if(name==="St Martha Infirmary"){
+        addRug(scene,x,floorY,z+.5,0,6.5,10,mats.trim,mats.banner);
+        for(const side of [-1,1])for(let i=0;i<3;i++){
+          const bz=z-4.6+i*4.6;
+          addBed(scene,x+side*8.1,floorY,bz,0,mats,i%2?mats.banner:mats.green);
+          obstacles.push({x:x+side*8.1,z:bz,r:1.35});
+          addTable(scene,x+side*6.55,floorY,bz-1.5,0,.75,.6,mats);
+          addCandle(scene,x+side*6.55,.92,bz-1.5,mats,.9);
+          addBookStack(scene,x+side*6.55,.92,bz-1.32,.3,mats,2);
+          if(i<2){
+            box(scene,"infirmary-curtain-screen",[x+side*7.4,1.45,bz+2.3],[2.5,2.5,.09],mats.trim);
+            box(scene,"infirmary-curtain-rail",[x+side*7.4,2.74,bz+2.3],[2.65,.09,.12],mats.gold);
+            for(const px of [-1.22,1.22])cylinder(scene,"infirmary-screen-post",[x+side*7.4+px,1.4,bz+2.3],.07,2.7,mats.wood,7);
+          }
+        }
+        addShelfUnit(scene,x-4.4,floorY,rearZ+.55,Math.PI,5.6,2.8,mats,"jars");
+        addShelfUnit(scene,x+4.4,floorY,rearZ+.55,Math.PI,5.6,2.8,mats,"bottles");
+        addTable(scene,x,floorY,rearZ+2.3,0,3.2,1.2,mats);
+        addChair(scene,x-1.1,floorY,rearZ+3.45,0,mats);
+        addChair(scene,x+1.1,floorY,rearZ+3.45,0,mats);
+        addOpenBook(scene,x-.7,.92,rearZ+2.3,.15,mats);
+        addCandle(scene,x+.9,.92,rearZ+2.15,mats,1.15);
+        obstacles.push({x,z:rearZ+2.3,r:1.5});
+        furnCyl(scene,"infirmary-washbasin",x-3.4,floorY,frontZ-1.6,0,0,.82,0,.95,.24,mats.trim,16);
+        furnCyl(scene,"infirmary-washbasin-pedestal",x-3.4,floorY,frontZ-1.6,0,0,.4,0,.34,.8,mats.wood,10);
+        addPlantPot(scene,x+3.6,floorY,frontZ-1.5,mats,1.2);
+        addPainting(scene,x,4.3,rearZ+.42,Math.PI,2.3,1.6,mats,mats.green);
+        addSofa(scene,x+4.6,floorY,frontZ-2.2,Math.PI,mats,mats.banner);
+        obstacles.push({x:x+4.6,z:frontZ-2.2,r:1.15});
+      }else if(name==="The Moonlit Atelier"){
+        addRug(scene,x,floorY,z+1.2,0,8,6,mats.banner,mats.gold);
+        const canvasCols=[mats.banner,mats.flowers,mats.green];
+        for(let i=0;i<3;i++){
+          const ex=x-4.6+i*4.6;
+          addEasel(scene,ex,floorY,z-2.2,i===1?Math.PI:Math.PI+(i-1)*.35,mats,canvasCols[i]);
+          obstacles.push({x:ex,z:z-2.2,r:.95});
+        }
+        addShelfUnit(scene,x-4.8,floorY,rearZ+.55,Math.PI,5.2,2.8,mats,"books");
+        addShelfUnit(scene,x+4.8,floorY,rearZ+.55,Math.PI,5.2,2.8,mats,"jars");
+        addTable(scene,x+5.6,floorY,z+1.8,Math.PI/2,2.6,1.15,mats);
+        for(let i=0;i<6;i++)
+          furnCyl(scene,"atelier-paint-pot",x+5.6,.92,z+.95+i*.34,0,(i%2? .22:-.22),.11,0,.2,.22,[mats.flowers,mats.banner,mats.gold,mats.green][i%4],9);
+        furnCyl(scene,"atelier-palette",x+5.35,.92,z+2.85,0,0,.04,0,.55,.05,mats.woodLight,12);
+        obstacles.push({x:x+5.6,z:z+1.8,r:1.15});
+        addSofa(scene,x-4.9,floorY,z+3.6,Math.PI,mats,mats.flowers);
+        addRoundTable(scene,x-4.9,floorY,z+2.3,.55,mats);
+        addBookStack(scene,x-4.9,.92,z+2.3,.4,mats,3);
+        addCandle(scene,x-4.55,.92,z+2.15,mats,1);
+        obstacles.push({x:x-4.9,z:z+3.3,r:1.2});
+        // Dressmaker's mannequin and rolled canvases in the corner.
+        cylinder(scene,"atelier-mannequin-stand",[x-7.1,1.0,z-3.4],.09,1.7,mats.wood,8);
+        furnSphere(scene,"atelier-mannequin-torso",x-7.1,floorY,z-3.4,0,0,1.55,0,[.58,.85,.42],mats.flowers,10);
+        furnSphere(scene,"atelier-mannequin-neck",x-7.1,floorY,z-3.4,0,0,2.05,0,[.2,.24,.2],mats.trim,8);
+        for(let i=0;i<4;i++){
+          const roll=cylinder(scene,"atelier-canvas-roll",[x+7.2-(i%2)*.35,1.05,z-3.8+Math.floor(i/2)*.4],.17,2.0,mats.trim,9);
+          roll.rotation.z=.16;
+        }
+        addPlantPot(scene,x+7.0,floorY,frontZ-1.4,mats,1.25);
+        addPlantPot(scene,x-7.0,floorY,frontZ-1.4,mats,1.0);
+        addPainting(scene,x,4.2,rearZ+.42,Math.PI,2.6,1.8,mats,mats.banner);
       }
     }
     for(let zz=z-d/2+.7;zz<=z+d/2-.7;zz+=1.35) {
@@ -1365,7 +1788,7 @@ export async function createRoyalCity(engine, canvas) {
     const silhouetteMat=(name,color)=>{
       const m=new StandardMaterial(name,scene);
       m.diffuseColor=color;m.emissiveColor=new Color3(0,0,0);
-      m.disableLighting=true;m.specularColor=new Color3(0,0,0);
+      m.disableLighting=true;m.specularColor=new Color3(0,0,0);m.fogEnabled=false;
       return m;
     };
     // Layered hill ridges behind the town: nearer ridge darker and greener,
@@ -2356,59 +2779,59 @@ export async function createRoyalCity(engine, canvas) {
   }
   // The wing rooms are moved with the complete palace assembly below.
   // Palace hall floor, pale columns, crimson runner and a visible throne.
-  box(scene,"royal-hall-floor",[0,8.62,-82],[20.5,.24,15.0],mats.trim);
-  box(scene,"royal-hall-carpet",[0,8.78,-82],[5.6,.06,14.5],mats.banner);
+  box(scene,"throne-room-floor",[0,8.62,-82],[20.5,.24,15.0],mats.trim);
+  box(scene,"throne-room-carpet",[0,8.78,-82],[5.6,.06,14.5],mats.banner);
   for(let side of [-1,1]) for(let z=-87;z<=-77;z+=3.3) {
-    cylinder(scene,"royal-hall-column-base",[side*8.5,9.05,z],1.25,.48,castleGold,16);
-    const col=cylinder(scene,"royal-hall-column",[side*8.5,16.5,z],.62,14.5,mats.trim,20);
-    cylinder(scene,"royal-hall-column-capital",[side*8.5,24.0,z],1.15,.55,castleGold,16);
+    cylinder(scene,"throne-room-column-base",[side*8.5,9.05,z],1.25,.48,castleGold,16);
+    const col=cylinder(scene,"throne-room-column",[side*8.5,16.5,z],.62,14.5,mats.trim,20);
+    cylinder(scene,"throne-room-column-capital",[side*8.5,24.0,z],1.15,.55,castleGold,16);
   }
   // A raised, layered dais gives the throne hall a clear ceremonial focal point.
-  box(scene,"royal-throne-dais-lower",[0,8.98,-87.0],[8.2,.42,4.9],castleStone);
-  box(scene,"royal-throne-dais-gilt-step",[0,9.24,-87.55],[7.1,.18,4.2],castleGold);
-  box(scene,"royal-throne-dais-upper",[0,9.43,-87.75],[5.8,.28,3.5],castleStone);
-  box(scene,"royal-throne-dais-runner",[0,9.59,-86.95],[3.8,.055,2.0],mats.banner);
-  const throne=box(scene,"royal-throne-seat",[0,10.2,-87.6],[3.4,.55,2.0],castleGold);
-  box(scene,"royal-throne-back",[0,12.1,-88.4],[3.3,4.0,.55],castleStone);
-  box(scene,"royal-throne-back-inset",[0,12.35,-88.08],[2.35,3.15,.10],mats.banner);
+  box(scene,"throne-room-dais-lower",[0,8.98,-87.0],[8.2,.42,4.9],castleStone);
+  box(scene,"throne-room-dais-gilt-step",[0,9.24,-87.55],[7.1,.18,4.2],castleGold);
+  box(scene,"throne-room-dais-upper",[0,9.43,-87.75],[5.8,.28,3.5],castleStone);
+  box(scene,"throne-room-dais-runner",[0,9.59,-86.95],[3.8,.055,2.0],mats.banner);
+  const throne=box(scene,"throne-room-seat",[0,10.2,-87.6],[3.4,.55,2.0],castleGold);
+  box(scene,"throne-room-back",[0,12.1,-88.4],[3.3,4.0,.55],castleStone);
+  box(scene,"throne-room-back-inset",[0,12.35,-88.08],[2.35,3.15,.10],mats.banner);
   // Carved canopy, gilded supports and a heraldic crest frame the royal seat.
   for(let side of [-1,1]) {
-    box(scene,"royal-throne-arm",[side*1.65,11.0,-87.7],[.42,1.4,1.8],castleGold);
-    const finial=MeshBuilder.CreateSphere("royal-throne-finial",{diameter:.42,segments:12},scene);
+    box(scene,"throne-room-arm",[side*1.65,11.0,-87.7],[.42,1.4,1.8],castleGold);
+    const finial=MeshBuilder.CreateSphere("throne-room-finial",{diameter:.42,segments:12},scene);
     finial.position.set(side*1.65,14.2,-88.4);finial.material=castleGold;
-    cylinder(scene,"royal-throne-canopy-post",[side*2.25,13.4,-88.0],.20,7.0,castleGold,12);
-    const spear=MeshBuilder.CreateCylinder("royal-throne-canopy-finial",{diameterTop:0,diameterBottom:.34,height:.9,tessellation:8},scene);
+    cylinder(scene,"throne-room-canopy-post",[side*2.25,13.4,-88.0],.20,7.0,castleGold,12);
+    const spear=MeshBuilder.CreateCylinder("throne-room-canopy-finial",{diameterTop:0,diameterBottom:.34,height:.9,tessellation:8},scene);
     spear.position.set(side*2.25,17.35,-88.0);spear.material=castleGold;
   }
-  box(scene,"royal-throne-canopy",[0,17.0,-88.0],[5.2,.34,2.0],castleGold);
-  box(scene,"royal-throne-canopy-underside",[0,16.78,-87.92],[4.65,.12,1.65],mats.banner);
-  const throneCrest=MeshBuilder.CreateCylinder("royal-throne-heraldic-crest",{diameter:1.35,height:.22,tessellation:8},scene);
+  box(scene,"throne-room-canopy",[0,17.0,-88.0],[5.2,.34,2.0],castleGold);
+  box(scene,"throne-room-canopy-underside",[0,16.78,-87.92],[4.65,.12,1.65],mats.banner);
+  const throneCrest=MeshBuilder.CreateCylinder("throne-room-heraldic-crest",{diameter:1.35,height:.22,tessellation:8},scene);
   throneCrest.position.set(0,15.35,-88.05);throneCrest.rotation.x=Math.PI/2;throneCrest.material=castleGold;
-  const throneCrestCore=MeshBuilder.CreateSphere("royal-throne-crest-jewel",{diameter:.42,segments:12},scene);
+  const throneCrestCore=MeshBuilder.CreateSphere("throne-room-crest-jewel",{diameter:.42,segments:12},scene);
   throneCrestCore.position.set(0,15.35,-88.22);throneCrestCore.material=mats.lantern;
   // A grand suspended chandelier, paired royal standards and visitor benches.
-  const chandelier=MeshBuilder.CreateCylinder("royal-hall-chandelier-ring",{diameter:5.8,height:.22,tessellation:32},scene);
+  const chandelier=MeshBuilder.CreateCylinder("throne-room-chandelier-ring",{diameter:5.8,height:.22,tessellation:32},scene);
   chandelier.position.set(0,29.0,-82);chandelier.material=castleGold;
   for(let i=0;i<10;i++) {
     const a=i*Math.PI*2/10;
-    const candle=MeshBuilder.CreateCylinder("royal-hall-chandelier-candle",{diameter:.16,height:.85,tessellation:10},scene);
+    const candle=MeshBuilder.CreateCylinder("throne-room-chandelier-candle",{diameter:.16,height:.85,tessellation:10},scene);
     candle.position.set(Math.cos(a)*2.45,29.55,-82+Math.sin(a)*2.45);candle.material=mats.trim;
-    const flame=MeshBuilder.CreateSphere("royal-hall-chandelier-flame",{diameter:.22,segments:8},scene);
+    const flame=MeshBuilder.CreateSphere("throne-room-chandelier-flame",{diameter:.22,segments:8},scene);
     flame.position.set(Math.cos(a)*2.45,30.1,-82+Math.sin(a)*2.45);flame.material=mats.lantern;
-    const chain=MeshBuilder.CreateCylinder("royal-hall-chandelier-chain",{diameter:.055,height:2.5,tessellation:8},scene);
+    const chain=MeshBuilder.CreateCylinder("throne-room-chandelier-chain",{diameter:.055,height:2.5,tessellation:8},scene);
     chain.position.set(Math.cos(a)*2.45,26.9,-82+Math.sin(a)*2.45);chain.material=castleGold;
   }
   const wood=mat(scene,"palace-furniture-walnut",new Color3(.22,.105,.055),.78);
   const cloth=mat(scene,"palace-furniture-velvet",new Color3(.34,.10,.16),.88);
   for(let side of [-1,1]) {
-    box(scene,"royal-hall-visitor-bench",[side*4.8,9.25,-77.4],[2.7,.35,1.0],wood);
-    box(scene,"royal-hall-visitor-bench-back",[side*4.8,10.0,-77.85],[2.7,1.1,.2],wood);
-    box(scene,"royal-hall-royal-standard",[side*7.0,20.5,-86.7],[.9,8.0,.12],mats.banner);
-    box(scene,"royal-hall-standard-crest",[side*7.0,20.5,-86.58],[.48,.8,.08],castleGold);
+    box(scene,"throne-room-visitor-bench",[side*4.8,9.25,-77.4],[2.7,.35,1.0],wood);
+    box(scene,"throne-room-visitor-bench-back",[side*4.8,10.0,-77.85],[2.7,1.1,.2],wood);
+    box(scene,"throne-room-royal-standard",[side*7.0,20.5,-86.7],[.9,8.0,.12],mats.banner);
+    box(scene,"throne-room-standard-crest",[side*7.0,20.5,-86.58],[.48,.8,.08],castleGold);
   }
   // Tall jewel-toned stained-glass panels glow behind the throne.
   for(let i=0;i<5;i++) {
-    const pane=box(scene,"royal-hall-stained-glass",[-4+i*2,20.5,-88.72],[1.1,8.0,.08],i%2?mats.banner:mats.glass);
+    const pane=box(scene,"throne-room-stained-glass",[-4+i*2,20.5,-88.72],[1.1,8.0,.08],i%2?mats.banner:mats.glass);
     pane.material.emissiveColor=new Color3(.08,.12,.18);
   }
   box(scene,"royal-keep-roof-base",[0,44.3,-82],[18.5,.65,13.8],castleGold);
@@ -2848,6 +3271,12 @@ export async function createRoyalCity(engine, canvas) {
   const openHallLobbyTrim=mat(scene,"royal-lobby-gilt",new Color3(.78,.57,.25),.32,.72);
   const openHallLobbyCeiling=mat(scene,"royal-lobby-ceiling",new Color3(.58,.53,.45),.9);
   const openHallLobbyFloorMat=mat(scene,"royal-lobby-marble",new Color3(.78,.75,.68),.25,.08);
+  // The enclosed hall has no real light source of its own; a gentle baked
+  // emissive lift keeps walls and ceiling from going muddy brown without
+  // adding point lights to every material in the scene.
+  openHallLobbyWall.emissiveColor=new Color3(.16,.14,.105);
+  openHallLobbyCeiling.emissiveColor=new Color3(.20,.17,.125);
+  openHallLobbyFloorMat.emissiveColor=new Color3(.07,.065,.055);
   const openHallLobbyTop=8.62, openHallLobbyHeight=18.0, openHallLobbyMidY=openHallLobbyTop+openHallLobbyHeight/2;
   const openHallLobbyFloor=box(scene,"royal-lobby-marble-floor",[0,8.61,-148.5],[53.6,.12,69.6],openHallLobbyFloorMat);
   openHallLobbyFloor.receiveShadows=true;
@@ -2993,6 +3422,171 @@ export async function createRoyalCity(engine, canvas) {
   }
   const openHallPortraitMat=mat(scene,"royal-lobby-portrait-ground",new Color3(.16,.12,.10),.88);
   for(const side of [-1,1])for(const z of [-165,-148.5,-132]){box(scene,"royal-lobby-portrait-frame",[side*26.32,18.2,z],[.22,4.3,3.0],openHallLobbyTrim);box(scene,"royal-lobby-portrait-canvas",[side*26.18,18.2,z],[.08,3.65,2.35],openHallPortraitMat);}
+  // ---- Palace hall furnishing ----
+  // The open hall was architecture without furniture: columns, carpet and
+  // chandelier in an empty 54x69 m shell. Furnish it as a throne and
+  // reception hall in the royal colours (ivory stone, blue, gold, crimson):
+  // throne dais under the gallery at the carpet's end, banquet tables along
+  // both walls, lounge groups near the entrance, candelabra, standards,
+  // tapestries and urns. The central carpet, curved stairs and cross-balcony
+  // doorway stay completely clear; furniture rectangles are honoured in
+  // collides() below.
+  {
+    const hallY=openHallLobbyTop; // 8.62
+    const royalBlue=mat(scene,"throne-room-blue-velvet",new Color3(.07,.15,.34),.82);
+    const royalCrimson=mat(scene,"throne-room-crimson-velvet",new Color3(.34,.045,.09),.86);
+    const royalWalnut=mat(scene,"throne-room-walnut",new Color3(.23,.12,.065),.6,.1);
+    const hallMats={...mats,wood:royalWalnut,woodLight:openHallDeskWood,gold:openHallLobbyTrim,trim:openHallLobbyFloorMat,banner:royalBlue,flowers:royalCrimson};
+    // Marble floor inlay: gilt border lines and crimson medallions flanking
+    // the carpet, so the huge floor reads as patterned stone, not a slab.
+    for(const side of [-1,1]){
+      box(scene,"throne-room-floor-inlay-line",[side*12.5,hallY+.045,-148.5],[.22,.03,58],openHallLobbyTrim);
+      box(scene,"throne-room-floor-inlay-line",[side*21.5,hallY+.045,-148.5],[.22,.03,58],openHallLobbyTrim);
+      for(let i=0;i<6;i++){
+        const mz=-126-i*9;
+        const medallion=MeshBuilder.CreateCylinder("throne-room-floor-medallion",{diameter:2.6,height:.035,tessellation:8},scene);
+        medallion.position.set(side*17,hallY+.05,mz);medallion.material=i%2?royalBlue:royalCrimson;medallion.isPickable=false;
+        const ring=MeshBuilder.CreateTorus("throne-room-floor-medallion-ring",{diameter:2.85,thickness:.07,tessellation:24},scene);
+        ring.position.set(side*17,hallY+.06,mz);ring.material=openHallLobbyTrim;ring.isPickable=false;
+      }
+    }
+    // Throne dais at the end of the carpet, beneath the upper gallery.
+    for(let step=0;step<3;step++)
+      box(scene,"throne-room-dais-step",[0,hallY+.14+step*.26,-176.6+step*.55],[11-step*1.4,.28+step*.0,2.6-step*.5],openHallLobbyFloorMat);
+    box(scene,"throne-room-dais",[0,hallY+.78,-179.6],[8.6,.55,4.6],openHallLobbyFloorMat);
+    box(scene,"throne-room-dais-carpet",[0,hallY+1.08,-179.2],[4.6,.05,4.4],royalCrimson);
+    const throneY=hallY+1.1,throneZ=-180.3;
+    box(scene,"throne-room-seat",[0,throneY+.62,throneZ],[1.7,.34,1.35],royalCrimson);
+    box(scene,"throne-room-seat-frame",[0,throneY+.38,throneZ],[1.9,.3,1.5],openHallLobbyTrim);
+    box(scene,"throne-room-back",[0,throneY+2.15,throneZ-.72],[1.85,3.6,.3],royalBlue);
+    box(scene,"throne-room-back-frame",[0,throneY+2.15,throneZ-.9],[2.1,3.9,.18],openHallLobbyTrim);
+    furnSphere(scene,"throne-room-back-cushion",0,throneY,throneZ,0,0,2.15,-.52,[1.35,2.9,.28],royalCrimson,10);
+    for(const side of [-1,1]){
+      box(scene,"throne-room-arm",[side*.98,throneY+1.05,throneZ],[.3,.24,1.35],openHallLobbyTrim);
+      cylinder(scene,"throne-room-arm-post",[side*.98,throneY+.62,throneZ-.55],.2,.85,openHallLobbyTrim,10);
+      furnSphere(scene,"throne-room-arm-finial",side*.98,throneY,throneZ-.55,0,0,1.28,0,[.3,.3,.3],openHallLobbyTrim,8);
+      cylinder(scene,"throne-room-leg",[side*.78,throneY+.18,throneZ-.55],.17,.42,openHallLobbyTrim,8);
+    }
+    const throneCrest=MeshBuilder.CreateCylinder("throne-room-crest",{diameter:1.25,height:.16,tessellation:16},scene);
+    throneCrest.position.set(0,throneY+4.45,throneZ-.72);throneCrest.rotation.x=Math.PI/2;throneCrest.material=openHallLobbyTrim;throneCrest.isPickable=false;
+    const throneCrestCore=MeshBuilder.CreateCylinder("throne-room-crest-core",{diameter:.78,height:.2,tessellation:8},scene);
+    throneCrestCore.position.set(0,throneY+4.45,throneZ-.64);throneCrestCore.rotation.x=Math.PI/2;throneCrestCore.material=royalBlue;throneCrestCore.isPickable=false;
+    // Canopy over the throne: four gilt posts, blue cloth, crimson valance.
+    for(const dx of [-2.5,2.5])for(const dz of [-1.7,1.5])
+      cylinder(scene,"throne-room-canopy-post",[dx,throneY+2.9,throneZ+dz],.15,5.8,openHallLobbyTrim,10);
+    box(scene,"throne-room-canopy-cloth",[0,throneY+5.85,throneZ-.1],[5.6,.16,3.8],royalBlue);
+    box(scene,"throne-room-canopy-valance",[0,throneY+5.45,throneZ+1.95],[5.6,.65,.12],royalCrimson);
+    for(let i=0;i<9;i++)furnSphere(scene,"throne-room-canopy-tassel",-2.45+i*.61,throneY+5.02,throneZ+1.95,0,0,0,0,[.13,.3,.13],openHallLobbyTrim,6);
+    // Tapestry and standards behind the throne.
+    box(scene,"throne-room-rear-tapestry",[0,hallY+7.6,-182.92],[15,11,.14],royalBlue);
+    box(scene,"throne-room-rear-tapestry-frame",[0,hallY+13.25,-182.9],[15.6,.4,.2],openHallLobbyTrim);
+    const tapestryCrest=MeshBuilder.CreateCylinder("throne-room-tapestry-crest",{diameter:4.4,height:.14,tessellation:24},scene);
+    tapestryCrest.position.set(0,hallY+9.2,-182.8);tapestryCrest.rotation.x=Math.PI/2;tapestryCrest.material=openHallLobbyTrim;tapestryCrest.isPickable=false;
+    const tapestryCore=MeshBuilder.CreateCylinder("throne-room-tapestry-core",{diameter:3.1,height:.18,tessellation:8},scene);
+    tapestryCore.position.set(0,hallY+9.2,-182.76);tapestryCore.rotation.x=Math.PI/2;tapestryCore.material=royalCrimson;tapestryCore.isPickable=false;
+    for(const side of [-1,1]){
+      cylinder(scene,"throne-room-standard-pole",[side*4.6,hallY+3.4,-178.6],.11,6.8,royalWalnut,8);
+      furnSphere(scene,"throne-room-standard-finial",side*4.6,hallY+6.95,-178.6,0,0,0,0,[.3,.3,.3],openHallLobbyTrim,8);
+      const standard=MeshBuilder.CreatePlane("throne-room-standard",{width:1.7,height:3.6,sideOrientation:2},scene);
+      standard.position.set(side*4.6,hallY+4.9,-178.6);
+      standard.material=mats.banner;standard.isPickable=false;
+      // Smaller consort chairs flanking the throne.
+      addChair(scene,side*3.1,throneY-.55,throneZ+.2,Math.PI,hallMats,royalBlue);
+    }
+    // Tall candelabra flanking the carpet at intervals.
+    const candelabrum=(cx,cz)=>{
+      cylinder(scene,"throne-room-candelabrum-foot",[cx,hallY+.16,cz],.85,.32,openHallLobbyTrim,14);
+      cylinder(scene,"throne-room-candelabrum-stem",[cx,hallY+1.55,cz],.13,2.6,openHallLobbyTrim,10);
+      furnSphere(scene,"throne-room-candelabrum-knob",cx,hallY,cz,0,0,1.5,0,[.34,.4,.34],openHallLobbyTrim,8);
+      for(const [dx,dz,dy] of [[0,0,3.25],[-.55,0,2.95],[.55,0,2.95],[0,-.55,2.95],[0,.55,2.95]])
+        addCandle(scene,cx+dx,hallY+dy,cz+dz,hallMats,1.5);
+    };
+    for(const side of [-1,1])for(const cz of [-128,-143,-158,-171])candelabrum(side*5.6,cz);
+    // Banquet tables along both walls, set with plates, goblets, candles
+    // and fruit; chairs on the carpet side. Clear of the curved stairs,
+    // which sweep from x=+-18 at z=-132 to the centre landing.
+    for(const side of [-1,1])for(const tz of [-137,-150,-163]){
+      const tx=side*20.6;
+      addTable(scene,tx,hallY,tz,Math.PI/2,7.6,2.0,hallMats,royalWalnut);
+      furnBox(scene,"throne-room-banquet-runner",tx,hallY,tz,Math.PI/2,0,.805,0,[7.2,.03,1.15],royalCrimson);
+      for(let i=0;i<5;i++){
+        const pz=tz-3+i*1.5;
+        furnCyl(scene,"throne-room-banquet-plate",tx-side*.55,hallY+.82,pz,0,0,0,0,.52,.05,openHallLobbyFloorMat,14);
+        furnCyl(scene,"throne-room-banquet-goblet",tx-side*.18,hallY+.82,pz+.34,0,0,.13,0,.15,.26,openHallLobbyTrim,8);
+        addChair(scene,tx-side*1.75,hallY,pz,side>0?-Math.PI/2:Math.PI/2,hallMats,royalBlue);
+      }
+      for(const cz of [tz-2.2,tz+2.2])addCandle(scene,tx,hallY+.82,cz,hallMats,1.35);
+      addBasket(scene,tx,hallY+.82,tz,hallMats,"fruit");
+    }
+    // Lounge groups near the entrance: sofas, low tables, bookcases.
+    for(const side of [-1,1]){
+      addSofa(scene,side*16.5,hallY,-124.8,side>0?Math.PI/2:-Math.PI/2,hallMats,royalBlue);
+      addSofa(scene,side*16.5,hallY,-129.3,side>0?Math.PI/2:-Math.PI/2,hallMats,royalCrimson);
+      addRoundTable(scene,side*14.6,hallY,-127,.85,hallMats,royalWalnut);
+      addCandle(scene,side*14.6,hallY+.82,-127,hallMats,1.2);
+      addBookStack(scene,side*14.35,hallY+.82,-126.7,.4,hallMats,3);
+      addShelfUnit(scene,side*25.9,hallY,-130,side>0?Math.PI/2:-Math.PI/2,6.4,3.6,hallMats,"books",
+        [royalBlue,royalCrimson,mats.green,royalWalnut,openHallLobbyTrim]);
+      addPlantPot(scene,side*11.5,hallY,-124.5,hallMats,1.7);
+      addPlantPot(scene,side*11.5,hallY,-168,hallMats,1.7);
+    }
+    // Wall dressing between the columns: tapestries, sconces, paintings.
+    for(const side of [-1,1])for(const wz of [-139.75,-157.25]){
+      box(scene,"throne-room-wall-tapestry",[side*26.42,hallY+6.4,wz],[.14,8.6,4.6],royalBlue);
+      box(scene,"throne-room-wall-tapestry-rod",[side*26.42,hallY+10.85,wz],[.2,.22,5.1],openHallLobbyTrim);
+      const crest=MeshBuilder.CreateCylinder("throne-room-wall-tapestry-crest",{diameter:2.2,height:.12,tessellation:16},scene);
+      crest.position.set(side*26.3,hallY+7.4,wz);crest.rotation.z=Math.PI/2;crest.material=openHallLobbyTrim;crest.isPickable=false;
+      for(const dz of [-2.9,2.9]){
+        box(scene,"throne-room-sconce-arm",[side*26.25,hallY+4.6,wz+dz],[.55,.12,.12],openHallLobbyTrim);
+        addCandle(scene,side*25.95,hallY+4.66,wz+dz,hallMats,1.6);
+      }
+    }
+    for(const side of [-1,1])for(const wz of [-131,-148.5,-166])
+      addPainting(scene,side*26.35,hallY+3.4,wz,side>0?Math.PI/2:-Math.PI/2,2.0,2.7,hallMats,wz===-148.5?royalCrimson:royalBlue);
+    // Gilt urns with topiary along the side walls.
+    for(const side of [-1,1])for(const uz of [-133,-144,-155,-166]){
+      cylinder(scene,"throne-room-urn",[side*24.6,hallY+.55,uz],.95,1.1,openHallLobbyTrim,14);
+      furnSphere(scene,"throne-room-urn-topiary",side*24.6,hallY,uz,0,0,1.75,0,[1.25,1.5,1.25],mats.green,9);
+      furnSphere(scene,"throne-room-urn-flowers",side*24.6,hallY,uz,0,0,2.35,0,[.7,.5,.7],mats.flowers,8);
+    }
+    // Audience chairs facing the carpet, hanging banners and two smaller
+    // chandeliers fill the middle distance between entrance and throne.
+    for(const side of [-1,1]){
+      addRug(scene,side*9.35,hallY+.04,-147.5,0,3.6,34,royalBlue,openHallLobbyTrim);
+      for(let i=0;i<6;i++){
+        const cz=-134-i*5.4;
+        addChair(scene,side*8.6,hallY,cz,side>0?Math.PI/2:-Math.PI/2,hallMats,i%2?royalBlue:royalCrimson);
+        addChair(scene,side*10.1,hallY,cz,side>0?Math.PI/2:-Math.PI/2,hallMats,i%2?royalCrimson:royalBlue);
+      }
+      for(const bz of [-138,-153,-168]){
+        cylinder(scene,"throne-room-hanging-banner-rod",[side*9.5,hallY+13.6,bz],.09,3.4,openHallLobbyTrim,8).rotation.z=Math.PI/2;
+        const hanging=MeshBuilder.CreatePlane("throne-room-hanging-banner",{width:2.6,height:6.4,sideOrientation:2},scene);
+        hanging.position.set(side*9.5,hallY+10.2,bz);
+        hanging.material=mats.banner;hanging.isPickable=false;
+      }
+      for(const sz of [-141,-161]){
+        cylinder(scene,"throne-room-statue-plinth",[side*13.8,hallY+.75,sz],1.25,1.5,openHallLobbyFloorMat,14);
+        furnSphere(scene,"throne-room-statue-figure",side*13.8,hallY,sz,0,0,2.9,0,[.95,2.3,.8],openHallLobbyFloorMat,10);
+        furnSphere(scene,"throne-room-statue-head",side*13.8,hallY,sz,0,0,4.35,0,[.52,.62,.52],openHallLobbyFloorMat,9);
+        furnSphere(scene,"throne-room-statue-orb",side*13.8-side*.62,hallY,sz-.3,0,0,3.3,0,[.42,.42,.42],openHallLobbyTrim,9);
+      }
+    }
+    for(const cz of [-134,-163]){
+      const ring=MeshBuilder.CreateTorus("throne-room-side-chandelier-ring",{diameter:5.6,thickness:.18,tessellation:28},scene);
+      ring.position.set(0,hallY+10.6,cz);ring.material=openHallLobbyTrim;ring.isPickable=false;
+      cylinder(scene,"throne-room-side-chandelier-chain",[0,hallY+15.6,cz],.09,6.2,openHallLobbyTrim,8);
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5;
+        addCandle(scene,Math.cos(a)*2.65,hallY+10.7,cz+Math.sin(a)*2.65,hallMats,1.6);
+      }
+    }
+    // Reception desks gain ledgers, candles and a bell.
+    for(const side of [-1,1]){
+      addBookStack(scene,side*8.1,hallY+1.55,-172.2,.25,hallMats,4);
+      addCandle(scene,side*10.3,hallY+1.55,-172.2,hallMats,1.3);
+      furnSphere(scene,"throne-room-desk-bell",side*9.2,hallY+1.55,-171.75,0,0,.1,0,[.3,.2,.3],openHallLobbyTrim,10);
+    }
+  }
   // Wall colliders bound the full hall while leaving the entrance completely open.
   colliders.push({minX:-27.7,maxX:-26.3,minZ:-184.0,maxZ:-113.0},{minX:26.3,maxX:27.7,minZ:-184.0,maxZ:-113.0},{minX:-27.7,maxX:27.7,minZ:-184.2,maxZ:-182.8});
 
@@ -3267,6 +3861,9 @@ export async function createRoyalCity(engine, canvas) {
   const horseMark=mat(scene,"carriage-horse-blaze",new Color3(.82,.72,.57),.88);
   const horseHoof=mat(scene,"carriage-horse-hoof",new Color3(.10,.085,.07),.8,.12);
   const horseLeather=mat(scene,"carriage-horse-harness",new Color3(.16,.075,.035),.66,.12);
+  const horseShade=mat(scene,"carriage-horse-coat-shade",new Color3(.17,.075,.035),.82);
+  const horseLight=mat(scene,"carriage-horse-coat-light",new Color3(.52,.30,.16),.74);
+  const horseSock=mat(scene,"carriage-horse-socks",new Color3(.86,.80,.68),.88);
   const carriageWood=mat(scene,"royal-carriage-lacquered-walnut",new Color3(.22,.085,.035),.46,.16);
   const carriageGold=mat(scene,"royal-carriage-gilt-brass",new Color3(.76,.54,.22),.3,.72);
   const carriageCloth=mat(scene,"royal-carriage-velvet",new Color3(.20,.055,.09),.78);
@@ -3275,7 +3872,7 @@ export async function createRoyalCity(engine, canvas) {
   carriageWindow.transparencyMode=PBRMaterial.PBRMATERIAL_OPAQUE;
   carriageWindow.forceDepthWrite=true;
   function horsePart(root,name,position,scale,material,segments=18) {
-    const mesh=MeshBuilder.CreateSphere(name,{diameter:1,segments},scene);
+    const mesh=MeshBuilder.CreateSphere(name,{diameter:1,segments:Math.min(segments,7)},scene);
     mesh.position.set(...position);mesh.scaling.set(...scale);mesh.material=material;mesh.parent=root;mesh.isPickable=false;return mesh;
   }
   function horseTube(root,name,points,radius,material) {
@@ -3286,14 +3883,14 @@ export async function createRoyalCity(engine, canvas) {
     const root=new TransformNode("royal-carriage-horse-root",scene);
     root.position.set(x,0,z);
     // Muscular barrel, shoulder and hindquarters create a proper equine silhouette.
-    horsePart(root,"horse-barrel",[0,1.34,.02],[1.12,1.02,2.05],coat,24);
+    horsePart(root,"horse-barrel",[0,1.34,.02],[1.12,1.02,2.05],coat,18);
     horsePart(root,"horse-chest",[0,1.36,-.72],[1.02,1.12,.92],coat,20);
     horsePart(root,"horse-haunch-left",[-.34,1.38,.72],[.70,.90,.86],coat,18);
     horsePart(root,"horse-haunch-right",[.34,1.38,.72],[.70,.90,.86],coat,18);
-    const neck=horsePart(root,"horse-arched-neck",[0,1.91,-.91],[.66,1.22,.72],coat,24);
+    const neck=horsePart(root,"horse-arched-neck",[0,1.91,-.91],[.66,1.22,.72],coat,18);
     neck.rotation.x=-.38;
     horsePart(root,"horse-throatlatch",[0,2.02,-1.16],[.38,.72,.46],coat,18);
-    horsePart(root,"horse-head",[0,2.43,-1.43],[.48,.72,.50],coat,22);
+    horsePart(root,"horse-head",[0,2.43,-1.43],[.48,.72,.50],coat,16);
     horsePart(root,"horse-muzzle",[0,2.16,-1.78],[.43,.34,.46],coat,18);
     horsePart(root,"horse-nostril-left",[-.19,2.23,-1.98],[.055,.07,.045],horseHoof,10);
     horsePart(root,"horse-nostril-right",[.19,2.23,-1.98],[.055,.07,.045],horseHoof,10);
@@ -3337,6 +3934,52 @@ export async function createRoyalCity(engine, canvas) {
     horseTube(root,"horse-bridle-cheek-right",[[.23,2.56,-1.55],[.28,2.35,-1.70],[.21,2.18,-1.88]],.035,horseLeather);
     horseTube(root,"horse-browband",[[-.23,2.65,-1.60],[0,2.69,-1.66],[.23,2.65,-1.60]],.04,horseLeather);
     horseTube(root,"horse-reins",[[-.2,2.18,-1.85],[-.18,1.72,-1.2],[0,1.48,.1]],.028,horseLeather);
+    // Sculpted refinement: coat shading, muscle masses, a longer tapered
+    // face with jaw and cheek, layered mane locks and full carriage tack.
+    horsePart(root,"horse-belly-light",[0,1.08,.05],[.92,.62,1.7],horseLight,14);
+    horsePart(root,"horse-dorsal-shade",[0,1.78,.05],[.72,.34,1.8],horseShade,14);
+    horsePart(root,"horse-withers",[0,1.86,-.62],[.58,.5,.62],coat,14);
+    horsePart(root,"horse-neck-crest",[0,2.18,-.78],[.4,.85,.5],horseShade,14).rotation.x=-.38;
+    for(const side of [-1,1]){
+      horsePart(root,"horse-shoulder-muscle",[side*.42,1.32,-.68],[.42,.82,.62],coat,14);
+      horsePart(root,"horse-hip-muscle",[side*.44,1.42,.78],[.44,.86,.7],coat,14);
+      horsePart(root,"horse-cheek",[side*.2,2.34,-1.5],[.24,.4,.4],coat,12);
+      horsePart(root,"horse-ear-inner",[side*.16,2.9,-1.47],[.07,.26,.05],horseLight,8);
+      horsePart(root,"horse-eyelid",[side*.22,2.62,-1.75],[.09,.05,.06],horseShade,8);
+      horsePart(root,"horse-blinker",[side*.3,2.52,-1.68],[.05,.24,.24],horseLeather,8);
+      const bitRing=MeshBuilder.CreateTorus("horse-bit-ring",{diameter:.17,thickness:.028,tessellation:12},scene);
+      bitRing.parent=root;bitRing.position.set(side*.27,2.18,-1.9);bitRing.rotation.y=Math.PI/2;bitRing.material=carriageGold;bitRing.isPickable=false;
+      horsePart(root,"horse-browband-rosette",[side*.25,2.66,-1.62],[.07,.07,.04],carriageGold,8);
+      for(const front of [false,true]){
+        const zz=front?-.72:.78;
+        horsePart(root,"horse-upper-leg-muscle",[side*.44,front?.98:1.0,zz+(front?-.04:.08)],[.34,.62,.4],coat,12);
+        horsePart(root,"horse-sock",[side*.48,.3,zz+(front?-.14:.16)],[.2,.3,.2],horseSock,10);
+        horsePart(root,"horse-fetlock-tuft",[side*.48,.2,zz+(front?-.05:.25)],[.16,.22,.16],horseMane,8);
+      }
+    }
+    horsePart(root,"horse-jaw",[0,2.2,-1.58],[.4,.34,.55],coat,14);
+    horsePart(root,"horse-forehead",[0,2.62,-1.62],[.4,.42,.42],coat,14);
+    const nasal=horsePart(root,"horse-nasal-bone",[0,2.38,-1.82],[.3,.55,.34],coat,14);
+    nasal.rotation.x=.32;
+    horsePart(root,"horse-chin",[0,2.02,-1.86],[.3,.2,.3],horseShade,10);
+    horseTube(root,"horse-mouth-line",[[-.17,2.08,-1.98],[0,2.04,-2.03],[.17,2.08,-1.98]],.022,horseShade);
+    for(let i=0;i<7;i++){
+      const t=i/6;
+      const lock=horsePart(root,"horse-mane-lock",[.3,2.68-t*.72,-1.14+t*.42],[.16,.52,.3],horseMane,8);
+      lock.rotation.x=-.35;lock.rotation.z=.18;
+    }
+    for(let i=0;i<4;i++)
+      horseTube(root,"horse-tail-strand",[[(i-1.5)*.07,1.72,1.02],[(i-1.5)*.11,1.25,1.48],[(i-1.5)*.13,.82,1.58]],.045,horseMane);
+    // Carriage tack: saddle blanket, back pad, breast collar and girth.
+    horsePart(root,"horse-saddle-blanket",[0,1.82,-.05],[1.02,.22,1.05],mats.banner,12);
+    horsePart(root,"horse-back-pad",[0,1.96,-.05],[.62,.18,.72],horseLeather,12);
+    const girth=MeshBuilder.CreateTorus("horse-girth",{diameter:1.18,thickness:.07,tessellation:20},scene);
+    girth.parent=root;girth.position.set(0,1.36,-.05);girth.scaling.set(.92,1.02,1);girth.material=horseLeather;girth.isPickable=false;
+    const breast=MeshBuilder.CreateTorus("horse-breast-collar",{diameter:.95,thickness:.075,tessellation:20},scene);
+    breast.parent=root;breast.position.set(0,1.52,-.78);breast.rotation.x=.5;breast.scaling.set(.9,1.05,1);breast.material=horseLeather;breast.isPickable=false;
+    horseTube(root,"horse-crupper",[[0,1.95,.28],[0,1.86,.78],[0,1.7,1.02]],.035,horseLeather);
+    for(const side of [-1,1])
+      horsePart(root,"horse-harness-medallion",[side*.52,1.58,-.72],[.05,.16,.16],carriageGold,8);
     return root;
   }
   function carriageWheel(x,y,z,radius) {
@@ -4392,6 +5035,63 @@ export async function createRoyalCity(engine, canvas) {
   // Keep the reception desk deeper inside so the doorway and first steps remain clear.
   box(scene,"public-library-help-desk",[-48.0,1.75,-84],[2.2,1.4,1.0],libraryWood);
   box(scene,"public-library-help-desk-top",[-48.0,2.5,-84],[2.5,.16,1.2],libraryGold);
+  // Reading-room life: globe, card catalogue, book cart, clock and table
+  // props, placed clear of the door, seats, stair and gallery.
+  {
+    const libMats={...mats,wood:libraryWood,woodLight:libraryWood,gold:libraryGold,trim:libraryTrim,banner:libraryBookMats[2],flowers:libraryBookMats[0],green:libraryBookMats[1]};
+    // Globe on a turned stand near the entrance aisle.
+    cylinder(scene,"public-library-globe-stand",[-43.2,1.55,-80.2],.16,1.15,libraryWood,10);
+    cylinder(scene,"public-library-globe-foot",[-43.2,1.06,-80.2],.72,.14,libraryGold,14);
+    const globe=MeshBuilder.CreateSphere("public-library-globe",{diameter:1.15,segments:16},scene);
+    globe.position.set(-43.2,2.62,-80.2);globe.material=libraryBookMats[2];globe.isPickable=false;
+    for(let i=0;i<7;i++){
+      const a=i*2.4;
+      furnSphere(scene,"public-library-globe-land",-43.2+Math.cos(a)*.5,2.62+Math.sin(i*1.7)*.32,-80.2+Math.sin(a)*.5,0,0,0,0,[.34,.22,.34],libraryBookMats[1],7);
+    }
+    const meridian=MeshBuilder.CreateTorus("public-library-globe-meridian",{diameter:1.28,thickness:.045,tessellation:24},scene);
+    meridian.position.set(-43.2,2.62,-80.2);meridian.rotation.z=.41;meridian.material=libraryGold;meridian.isPickable=false;
+    addObstacle(-43.2,-80.2,.75);
+    // Card catalogue with labelled drawers by the south wall.
+    box(scene,"public-library-card-catalogue",[-43.6,1.95,-74.2],[3.4,1.85,.75],libraryWood);
+    for(let row=0;row<4;row++)for(let col=0;col<6;col++){
+      box(scene,"public-library-catalogue-drawer",[-44.95+col*.54,1.32+row*.42,-74.6],[.46,.34,.05],libraryTrim);
+      box(scene,"public-library-catalogue-pull",[-44.95+col*.54,1.32+row*.42,-74.64],[.16,.05,.04],libraryGold);
+    }
+    addObstacle(-43.6,-74.2,1.55);
+    // Book cart with returned volumes near the scholar statue.
+    addTable(scene,-56.5,1.04,-84,0,1.7,.95,libMats,libraryWood);
+    for(const dx of [-.68,.68])for(const dz of [-.34,.34])
+      furnCyl(scene,"public-library-cart-wheel",-56.5+dx,1.04,-84+dz,0,0,.14,0,.3,.07,libraryGold,12).rotation.z=Math.PI/2;
+    addBookStack(scene,-56.9,1.86,-84,.2,libMats,5);
+    addBookStack(scene,-56.1,1.86,-83.9,-.3,libMats,3);
+    addObstacle(-56.5,-84,1.05);
+    // Longcase clock against the east wall, clear of the doorway.
+    box(scene,"public-library-clock-case",[-41.15,3.15,-90.5],[.62,4.3,1.05],libraryWood);
+    furnCyl(scene,"public-library-clock-face",-41.45,4.72,-90.5,0,0,0,0,.78,.08,libraryTrim,18).rotation.z=Math.PI/2;
+    box(scene,"public-library-clock-hand-hour",[-41.52,4.86,-90.5],[.04,.34,.05],libraryGold);
+    const minuteHand=box(scene,"public-library-clock-hand-minute",[-41.52,4.72,-90.32],[.04,.05,.42],libraryGold);
+    box(scene,"public-library-clock-glass",[-41.48,2.55,-90.5],[.05,2.2,.62],libraryGlass);
+    furnCyl(scene,"public-library-clock-pendulum",-41.42,1.95,-90.5,0,0,0,0,.34,.06,libraryGold,12).rotation.z=Math.PI/2;
+    addObstacle(-41.15,-90.5,.75);
+    // Open books, ink and candles on the reading tables; cushions on chairs.
+    for(const tz of [-89,-78]){
+      addOpenBook(scene,-48.6,2.16,tz-.25,.25,libMats);
+      addOpenBook(scene,-45.9,2.16,tz+.3,-.35,libMats);
+      addBookStack(scene,-47.2,2.16,tz+.55,.15,libMats,3);
+      furnCyl(scene,"public-library-inkwell",-46.4,2.16,tz-.5,0,0,.07,0,.16,.14,libraryGold,9);
+      addCandle(scene,-48.1,2.16,tz+.52,libMats,.95);
+    }
+    addPlantPot(scene,-42.3,1.04,-87.8,libMats,1.25);
+    addPlantPot(scene,-42.3,1.04,-80.2,libMats,1.05);
+    addPainting(scene,-52,6.1,-72.45,Math.PI,2.6,1.9,libMats,libraryBookMats[1]);
+    // Scroll rack beside the help desk.
+    box(scene,"public-library-scroll-rack",[-45.6,1.85,-84],[.55,1.65,.9],libraryWood);
+    for(let i=0;i<6;i++){
+      const scroll=cylinder(scene,"public-library-scroll",[-45.6,2.15+(i%3)*.28,-84.28+Math.floor(i/3)*.5],.13,.72,libraryTrim,8);
+      scroll.rotation.z=Math.PI/2;
+    }
+    addObstacle(-45.6,-84,.65);
+  }
   // Batch the library's many static decorative parts by material. This keeps the
   // finer book spines and carved details while limiting draw calls on mobile GPUs.
   const libraryBatches=new Map();
@@ -4415,96 +5115,168 @@ export async function createRoyalCity(engine, canvas) {
   }
   // Collision is handled in collides() so visitors can freely walk between the shelves.
 
-  // Yggdrasil now floats much higher in the open sky, with its roots fully exposed beneath the island.
-  const treeX=34,treeZ=-165,treeLift=18;
-  const islandStone=mat(scene,"world-tree-floating-stone",new Color3(.28,.31,.29),.98);
-  const islandFace=mat(scene,"world-tree-floating-stone-face",new Color3(.39,.40,.34),.96);
-  const islandMoss=mat(scene,"world-tree-island-moss",new Color3(.15,.27,.16),.98);
-  const island=MeshBuilder.CreateCylinder("world-tree-floating-island",{diameterTop:49,diameterBottom:31,height:13,tessellation:16},scene);
-  island.position.set(treeX,11.5,treeZ);island.material=islandStone;
-  const islandTop=MeshBuilder.CreateCylinder("world-tree-island-grass-cap",{diameter:46,height:.65,tessellation:32},scene);
-  islandTop.position.set(treeX,18.05,treeZ);islandTop.material=islandMoss;
-  for(let i=0;i<18;i++) {
-    const a=i*Math.PI*2/18,r=16+Math.random()*5;
-    const rock=MeshBuilder.CreateSphere("world-tree-island-rock",{diameter:5+Math.random()*5,segments:10},scene);
-    rock.position.set(treeX+Math.cos(a)*r,8+Math.random()*7,treeZ+Math.sin(a)*r*.72);
-    rock.scaling.set(1.2,.9,1.0);rock.material=i%3===0?islandFace:islandStone;
+  // ---- Yggdrasil, the sacred world tree ----
+  // The great tree floats high in the sky behind the cliff castle, to the
+  // right of the palace dome from spawn: a small floating island, exposed
+  // roots, a vast layered crown touching the clouds, light seeds drifting
+  // in the branches and soft god-rays falling toward the town. Colours are
+  // baked unlit (like the distant castle) so fog hazes them blue instead
+  // of the sun blowing them white; the crown is ~100 flattened low-segment
+  // clusters, not thousands of leaves.
+  const treeX=44,treeZ=-218,islandTopY=104;
+  const treeRand=(()=>{let seed=987654321;return()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};})();
+  const treeMat=(name,color,emissive)=>{
+    const m=new StandardMaterial(name,scene);
+    m.diffuseColor=color;m.emissiveColor=emissive||color.scale(.6);
+    m.disableLighting=true;m.specularColor=new Color3(0,0,0);m.fogEnabled=false;
+    return m;
+  };
+  const islandStone=treeMat("world-tree-floating-stone",new Color3(.30,.34,.34));
+  const islandFace=treeMat("world-tree-floating-stone-face",new Color3(.42,.45,.40));
+  const islandMoss=treeMat("world-tree-island-moss",new Color3(.16,.34,.20));
+  const island=MeshBuilder.CreateCylinder("world-tree-floating-island",{diameterTop:36,diameterBottom:3.5,height:19,tessellation:14},scene);
+  island.position.set(treeX,islandTopY-9.5,treeZ);island.material=islandStone;island.isPickable=false;
+  const islandCap=MeshBuilder.CreateCylinder("world-tree-island-grass-cap",{diameter:37,height:1.6,tessellation:20},scene);
+  islandCap.position.set(treeX,islandTopY+.4,treeZ);islandCap.material=islandMoss;islandCap.isPickable=false;
+  for(let i=0;i<14;i++){
+    const a=i*Math.PI*2/14,r=13+treeRand()*6;
+    const rock=MeshBuilder.CreateSphere("world-tree-island-rock",{diameter:3.5+treeRand()*4,segments:8},scene);
+    rock.position.set(treeX+Math.cos(a)*r,islandTopY-4-treeRand()*8,treeZ+Math.sin(a)*r*.7);
+    rock.scaling.set(1.25,.85,1);rock.material=i%3===0?islandFace:islandStone;rock.isPickable=false;
   }
-  const underGlow=mat(scene,"world-tree-island-underside-glow",new Color3(.44,.70,.55),.3,.12);
-  underGlow.emissiveColor=new Color3(.16,.34,.22);
-  const islandHalo=MeshBuilder.CreateTorus("world-tree-floating-island-halo",{diameter:42,thickness:.24,tessellation:48},scene);
-  islandHalo.position.set(treeX,17.7,treeZ);islandHalo.material=underGlow;
-  const bark=mat(scene,"world-tree-bark",new Color3(.18,.115,.065),.96);
-  const barkLight=mat(scene,"world-tree-bark-ridge",new Color3(.39,.27,.14),.9);
-  cylinder(scene,"world-tree-trunk",[treeX,treeLift+24,treeZ],8.2,48,bark,32);
-  for(let i=0;i<16;i++) {
-    const a=i*Math.PI*2/16;
-    const root=MeshBuilder.CreateCylinder("world-tree-buttress-root",{diameterTop:.35,diameterBottom:2.0,height:12,tessellation:12},scene);
-    root.position.set(treeX+Math.cos(a)*4.8,treeLift+1.0,treeZ+Math.sin(a)*4.8);
-    root.rotation.z=Math.cos(a)*.5;root.rotation.x=Math.sin(a)*.5;
-    root.material=i%3===0?barkLight:bark;
+  const seedGlow=treeMat("world-tree-seedlight",new Color3(.98,.82,.42),new Color3(.55,.4,.12));
+  const islandHalo=MeshBuilder.CreateTorus("world-tree-floating-island-halo",{diameter:40,thickness:.28,tessellation:40},scene);
+  islandHalo.position.set(treeX,islandTopY-1.5,treeZ);islandHalo.material=seedGlow;islandHalo.isPickable=false;
+  const bark=treeMat("world-tree-bark",new Color3(.42,.30,.18));
+  const barkLight=treeMat("world-tree-bark-ridge",new Color3(.58,.42,.24));
+  // Tapered, gently curving trunk in stacked segments, with buttress roots
+  // gripping the island and long roots dangling into the sky below.
+  const trunkPath=[[0,0],[.8,12],[1.8,24],[1.2,36],[0,47],[-1.2,56]];
+  for(let i=0;i<trunkPath.length-1;i++){
+    const [ox0,oy0]=trunkPath[i],[ox1,oy1]=trunkPath[i+1];
+    const seg=MeshBuilder.CreateCylinder("world-tree-trunk",{diameterTop:14.5-i*1.6,diameterBottom:16-i*1.6,height:oy1-oy0+1.6,tessellation:14},scene);
+    seg.position.set(treeX+(ox0+ox1)/2,islandTopY+(oy0+oy1)/2,treeZ);
+    seg.rotation.z=Math.atan2(ox0-ox1,oy1-oy0);
+    seg.material=i%2?barkLight:bark;seg.isPickable=false;
   }
-  for(let i=0;i<22;i++) {
-    const a=i*Math.PI*2/22,level=treeLift+25+(i%7)*4.2;
-    const branch=MeshBuilder.CreateCylinder("world-tree-branch",{diameterTop:.24,diameterBottom:1.25,height:17+(i%4)*2.5,tessellation:14},scene);
-    branch.position.set(treeX+Math.cos(a)*8,level,treeZ+Math.sin(a)*6);
-    branch.rotation.z=-Math.cos(a)*.86;branch.rotation.x=Math.sin(a)*.74;
-    branch.material=i%4===0?barkLight:bark;
-  }
-  for(let i=0;i<12;i++) {
-    const rib=MeshBuilder.CreateCylinder("world-tree-bark-rib",{diameterTop:.12,diameterBottom:.26,height:39,tessellation:8},scene);
+  for(let i=0;i<12;i++){
     const a=i*Math.PI*2/12;
-    rib.position.set(treeX+Math.cos(a)*3.65,treeLift+24,treeZ+Math.sin(a)*3.65);
-    rib.rotation.z=Math.cos(a)*.035;rib.rotation.x=Math.sin(a)*.035;
-    rib.material=barkLight;
+    const root=MeshBuilder.CreateTube("world-tree-buttress-root",{path:[
+      new Vector3(treeX+Math.cos(a)*3.2,islandTopY+9,treeZ+Math.sin(a)*3.2),
+      new Vector3(treeX+Math.cos(a)*7.5,islandTopY+3,treeZ+Math.sin(a)*7.5),
+      new Vector3(treeX+Math.cos(a)*13,islandTopY+.6,treeZ+Math.sin(a)*13)],radius:.85,tessellation:7},scene);
+    root.material=i%3===0?barkLight:bark;root.isPickable=false;
+    const dangling=MeshBuilder.CreateTube("world-tree-hanging-root",{path:[
+      new Vector3(treeX+Math.cos(a)*8,islandTopY-6,treeZ+Math.sin(a)*6),
+      new Vector3(treeX+Math.cos(a)*10.5,islandTopY-15,treeZ+Math.sin(a)*8),
+      new Vector3(treeX+Math.cos(a+0.3)*9,islandTopY-24-treeRand()*7,treeZ+Math.sin(a+0.3)*7)],radius:.42,tessellation:6},scene);
+    dangling.material=bark;dangling.isPickable=false;
   }
+  // Layered crown: dark underside, deep green body, sunlit rim toward the
+  // north-east light. Cluster centres double as branch targets.
   const canopyMats=[
-    mat(scene,"canopy-deep",new Color3(.035,.16,.095),.9),
-    mat(scene,"canopy-mid",new Color3(.075,.28,.15),.84),
-    mat(scene,"canopy-light",new Color3(.18,.39,.19),.8),
-    mat(scene,"canopy-sunlit",new Color3(.52,.52,.27),.72)
+    treeMat("canopy-underside",new Color3(.16,.40,.28)),
+    treeMat("canopy-deep",new Color3(.14,.42,.26)),
+    treeMat("canopy-mid",new Color3(.24,.58,.34)),
+    treeMat("canopy-light",new Color3(.42,.68,.40)),
+    treeMat("canopy-sunlit",new Color3(.75,.74,.45)),
   ];
   const canopy=[];
-  for(let i=0;i<190;i++) {
-    const a=Math.random()*Math.PI*2,ring=7+Math.random()*19,y=treeLift+38+Math.random()*33;
-    const leaf=MeshBuilder.CreateSphere("world-tree-foliage",{diameter:3.5+Math.random()*4.2,segments:10},scene);
-    leaf.position.set(treeX+Math.cos(a)*ring,y,treeZ+Math.sin(a)*ring*.62);
-    leaf.scaling.set(.95+Math.random()*.5,.78+Math.random()*.5,.9+Math.random()*.45);
-    leaf.material=canopyMats[i%canopyMats.length];
-    canopy.push({mesh:leaf,phase:Math.random()*Math.PI*2,base:leaf.rotation.z,baseY:y});
+  const crownLayers=[
+    {y:148,radius:41,count:30,size:13,mat:0},
+    {y:162,radius:49,count:34,size:14,mat:1},
+    {y:176,radius:43,count:28,size:13,mat:2},
+    {y:188,radius:31,count:20,size:11,mat:3},
+    {y:197,radius:18,count:10,size:9.5,mat:4},
+  ];
+  const branchTargets=[];
+  for(const layer of crownLayers){
+    for(let i=0;i<layer.count;i++){
+      const a=treeRand()*Math.PI*2;
+      const r=layer.radius*Math.sqrt(treeRand());
+      const cx=treeX+Math.cos(a)*r,cz=treeZ+Math.sin(a)*r*.58;
+      const cy=layer.y+(treeRand()-.5)*7;
+      const cluster=MeshBuilder.CreateSphere("world-tree-foliage",{diameter:layer.size*(0.75+treeRand()*.55),segments:8},scene);
+      cluster.position.set(cx,cy,cz);
+      cluster.scaling.set(1.15,.62,.95);
+      const sunSide=cx>treeX+8&&layer.mat>=2;
+      cluster.material=canopyMats[sunSide?Math.min(4,layer.mat+1):layer.mat];
+      cluster.isPickable=false;
+      canopy.push({mesh:cluster,phase:treeRand()*Math.PI*2,base:0,baseY:cy});
+      if(layer.mat<=2&&i%3===0)branchTargets.push([cx,cy-3,cz]);
+    }
   }
-  const seedGlow=mat(scene,"world-tree-seedlight",new Color3(.84,.76,.43),.24,.04);
-  seedGlow.emissiveColor=new Color3(.42,.31,.10);
-  for(let i=0;i<46;i++) {
-    const a=Math.random()*Math.PI*2,ring=8+Math.random()*19;
-    const seed=MeshBuilder.CreateSphere("world-tree-luminous-seed",{diameter:.18+Math.random()*.24,segments:6},scene);
-    seed.position.set(treeX+Math.cos(a)*ring,treeLift+39+Math.random()*34,treeZ+Math.sin(a)*ring*.62);
-    seed.material=seedGlow;
+  // Merge the crown clusters by material (122 draw calls -> 5); the whole
+  // layer breathes gently instead of each cluster swaying on its own.
+  {
+    const byMat=new Map();
+    for(const item of canopy){
+      if(!byMat.has(item.mesh.material))byMat.set(item.mesh.material,[]);
+      byMat.get(item.mesh.material).push(item.mesh);
+    }
+    canopy.length=0;
+    for(const [material,parts] of byMat){
+      const merged=mergeMeshesSafely(parts);
+      if(merged){merged.name="world-tree-foliage-layer";merged.material=material;merged.isPickable=false;
+        canopy.push({mesh:merged,phase:treeRand()*Math.PI*2,base:0,baseY:0,merged:true});}
+    }
   }
-  for(const y of [treeLift+31,treeLift+47,treeLift+64]) {
-    const halo=MeshBuilder.CreateTorus("world-tree-sacred-halo",{diameter:y===treeLift+31?25:39,thickness:.13,tessellation:48},scene);
-    halo.position.set(treeX,y,treeZ);halo.material=seedGlow;
+  for(const [bx,by,bz] of branchTargets){
+    const branch=MeshBuilder.CreateTube("world-tree-branch",{path:[
+      new Vector3(treeX-1,islandTopY+50,treeZ),
+      new Vector3(treeX+(bx-treeX)*.45,islandTopY+56+(by-islandTopY-56)*.35,treeZ+(bz-treeZ)*.45),
+      new Vector3(bx,by,bz)],radius:.62,tessellation:7},scene);
+    branch.material=bark;branch.isPickable=false;
   }
-  const rootRing=MeshBuilder.CreateTorus("world-tree-root-rune",{diameter:25,thickness:.13,tessellation:48},scene);
-  rootRing.position.set(treeX,treeLift+.1,treeZ);rootRing.material=seedGlow;
-  // Hanging roots and slender streams of sacred light make the island feel suspended.
-  for(let i=0;i<12;i++) {
-    const a=i*Math.PI*2/12;
-    const root=MeshBuilder.CreateCylinder("world-tree-hanging-root",{diameterTop:.18,diameterBottom:.8,height:9,tessellation:8},scene);
-    root.position.set(treeX+Math.cos(a)*8,6.0,treeZ+Math.sin(a)*7);
-    root.rotation.z=Math.cos(a)*.28;root.rotation.x=Math.sin(a)*.28;root.material=bark;
+  // Hanging vines and drifting light seeds beneath the crown.
+  for(let i=0;i<16;i++){
+    const a=treeRand()*Math.PI*2,r=16+treeRand()*24;
+    const vx=treeX+Math.cos(a)*r,vz=treeZ+Math.sin(a)*r*.58;
+    const vine=MeshBuilder.CreateTube("world-tree-hanging-vine",{path:[
+      new Vector3(vx,152,vz),new Vector3(vx+1.5,142,vz+1),new Vector3(vx+.5,133-treeRand()*6,vz)],radius:.16,tessellation:5},scene);
+    vine.material=canopyMats[1];vine.isPickable=false;
   }
-  for(let i=0;i<4;i++) {
-    const beam=MeshBuilder.CreateCylinder("world-tree-sacred-lightfall",{diameter:.10,height:10+ i*2,tessellation:8},scene);
-    beam.position.set(treeX+Math.cos(i*Math.PI/2)*17,1.5,treeZ+Math.sin(i*Math.PI/2)*14);
-    beam.material=underGlow;
+  for(let i=0;i<70;i++){
+    const a=treeRand()*Math.PI*2,r=8+treeRand()*40;
+    const seed=MeshBuilder.CreateSphere("world-tree-luminous-seed",{diameter:.5+treeRand()*.7,segments:6},scene);
+    seed.position.set(treeX+Math.cos(a)*r,140+treeRand()*58,treeZ+Math.sin(a)*r*.58);
+    seed.material=seedGlow;seed.isPickable=false;
   }
-  // Lift the entire tree, floating island, canopy, luminous seeds and hanging roots together.
-  const worldTreeLift=72;
-  for(const mesh of scene.meshes) {
-    if(mesh.name.startsWith("world-tree-") && mesh.name!=="world-tree-approach") mesh.position.y+=worldTreeLift;
+  for(const [hy,hd] of [[146,58],[172,76]]){
+    const halo=MeshBuilder.CreateTorus("world-tree-sacred-halo",{diameter:hd,thickness:.22,tessellation:44},scene);
+    halo.position.set(treeX,hy,treeZ);halo.material=seedGlow;halo.isPickable=false;
   }
-  for(const leaf of canopy) leaf.baseY+=worldTreeLift;
+  // God-rays: a few crossed translucent planes slanting from the crown
+  // toward the town, plus soft cloud banks the island rests on.
+  const rayMat=new StandardMaterial("world-tree-god-ray",scene);
+  rayMat.diffuseColor=new Color3(1,.92,.68);rayMat.emissiveColor=new Color3(.9,.78,.45);
+  rayMat.disableLighting=true;rayMat.alpha=.075;rayMat.backFaceCulling=false;
+  rayMat.disableDepthWrite=true;rayMat.fogEnabled=false;
+  for(let i=0;i<5;i++){
+    const rx=treeX-26+i*13;
+    for(const ry of [0,Math.PI/2]){
+      const ray=MeshBuilder.CreatePlane("world-tree-god-ray",{width:7+i*1.6,height:78,sideOrientation:2},scene);
+      ray.position.set(rx-9,116,treeZ+16);
+      ray.rotation.z=.24;ray.rotation.y=ry;
+      ray.material=rayMat;ray.isPickable=false;
+    }
+  }
+  const treeCloudMat=new StandardMaterial("world-tree-cloud-bank",scene);
+  treeCloudMat.diffuseColor=new Color3(.96,.97,.99);treeCloudMat.emissiveColor=new Color3(.5,.54,.6);
+  treeCloudMat.disableLighting=true;treeCloudMat.alpha=.34;treeCloudMat.disableDepthWrite=true;
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI*2/10;
+    const bank=MeshBuilder.CreateSphere("world-tree-cloud-bank",{diameter:17+treeRand()*10,segments:9},scene);
+    bank.position.set(treeX+Math.cos(a)*(17+treeRand()*9),islandTopY-13-treeRand()*5,treeZ+Math.sin(a)*13);
+    bank.scaling.set(1.35,.34,.9);bank.material=treeCloudMat;bank.isPickable=false;
+  }
+  const fallMat2=treeMat("world-tree-lightfall",new Color3(.62,.86,.72),new Color3(.25,.5,.34));
+  for(let i=0;i<5;i++){
+    const a=i*Math.PI*2/5+.4;
+    const beam=MeshBuilder.CreateCylinder("world-tree-sacred-lightfall",{diameter:.35,height:26,tessellation:6},scene);
+    beam.position.set(treeX+Math.cos(a)*15,islandTopY-24,treeZ+Math.sin(a)*11);
+    beam.material=fallMat2;beam.isPickable=false;
+  }
 
   // Yield between major districts so mobile Safari can service the page.
   await new Promise(resolve=>setTimeout(resolve,0));
@@ -5098,6 +5870,57 @@ export async function createRoyalCity(engine, canvas) {
   makeBathWaySign(16,18,"帝国浴場　↗","THERMAE  •  HAMMAM");
   makeBathWaySign(25,31,"帝国浴場　↗","PUBLIC BATHS");
 
+  // Bath lounge dressing in final (relocated) coordinates: resting
+  // benches with towels, oil jars, plants, mosaic wall panels and a tea
+  // table, kept clear of the grotto entrance, ablution basin and pools.
+  {
+    const bathMats={...mats,wood:hammamWood,woodLight:hammamWood,gold:hammamGold,trim:hammamIvory,banner:hammamTile,flowers:hammamFlower,green:hammamGreen,leaves:hammamGreen,lantern:hammamGlow};
+    for(const side of [-1,1]){
+      for(const bz of [52,72]){
+        const bx=30+side*16.0;
+        box(scene,"imperial-bath-lounge-bench",[bx,.62,bz],[1.15,.5,3.6],hammamWood);
+        box(scene,"imperial-bath-lounge-cushion",[bx,.94,bz],[1.0,.16,3.35],hammamTile);
+        for(const dz of [-1.2,0,1.2])
+          box(scene,"imperial-bath-folded-towel",[bx,1.12,bz+dz],[.72,.18,.8],hammamIvory);
+        addObstacle(bx,bz,1.55);
+      }
+      addShelfUnit(scene,30+side*16.35,.33,62,side>0?Math.PI/2:-Math.PI/2,5.2,2.7,bathMats,"towels");
+      addPlantPot(scene,30+side*14.8,.33,47.8,bathMats,1.5);
+      addPlantPot(scene,30+side*14.8,.33,76.5,bathMats,1.35);
+      addObstacle(30+side*14.8,47.8,.85);
+      addObstacle(30+side*14.8,76.5,.85);
+      for(const pz of [55,69]){
+        box(scene,"imperial-bath-mosaic-panel",[30+side*16.78,4.6,pz],[.14,3.4,2.6],hammamTile);
+        box(scene,"imperial-bath-mosaic-frame",[30+side*16.7,4.6,pz],[.1,3.7,2.9],hammamGold);
+        furnSphere(scene,"imperial-bath-mosaic-sun",30+side*16.62,4.9,pz,0,0,0,0,[.08,1.15,1.15],hammamGold,10);
+      }
+      // Robe hooks with hanging robes near the entrance aisle.
+      for(let i=0;i<3;i++){
+        const hx=30+side*16.55,hz=49.5+i*1.15;
+        furnSphere(scene,"imperial-bath-robe-hook",hx,3.15,hz,0,0,0,0,[.16,.16,.16],hammamGold,7);
+        furnSphere(scene,"imperial-bath-hanging-robe",hx-side*.22,2.15,hz,0,0,0,0,[.34,1.55,.62],i%2?hammamTile:hammamIvory,8);
+      }
+    }
+    addRoundTable(scene,21.5,.33,52.5,.72,bathMats,hammamWood);
+    addRoundTable(scene,38.5,.33,52.5,.72,bathMats,hammamWood);
+    for(const tx of [21.5,38.5]){
+      furnCyl(scene,"imperial-bath-teapot",tx,1.15,52.5,0,0,.14,0,.34,.28,hammamGold,11);
+      for(const dx of [-.32,.32])furnCyl(scene,"imperial-bath-teacup",tx+dx,1.15,52.25,0,0,.05,0,.17,.1,hammamIvory,9);
+      addCandle(scene,tx+.3,1.15,52.8,bathMats,.95);
+      addObstacle(tx,52.5,.9);
+    }
+    addRug(scene,30,.36,52,0,7.5,4.6,hammamTile,hammamGold);
+    // Statues flanking the far wall.
+    for(const side of [-1,1]){
+      const sx=30+side*10.5;
+      cylinder(scene,"imperial-bath-statue-plinth",[sx,.85,76.8],1.15,1.05,hammamIvory,14);
+      furnSphere(scene,"imperial-bath-statue-figure",sx,.33,76.8,0,0,2.35,0,[.85,1.9,.7],hammamIvory,10);
+      furnSphere(scene,"imperial-bath-statue-head",sx,.33,76.8,0,0,3.62,0,[.48,.56,.48],hammamIvory,9);
+      furnCyl(scene,"imperial-bath-statue-urn",sx-.75,.33,76.8,0,0,1.65,0,.5,.85,hammamGold,11);
+      addObstacle(sx,76.8,.95);
+    }
+  }
+
   // Yield between major districts so mobile Safari can service the page.
   await new Promise(resolve=>setTimeout(resolve,0));
   // Full-height townspeople are assembled locally so their proportions never depend
@@ -5149,7 +5972,7 @@ export async function createRoyalCity(engine, canvas) {
   }
   // Bath guests are seen up close, but a 48-segment sphere is ~10,000 triangles;
   // 14/20 segments keep smooth silhouettes at a fraction of the cost.
-  const bathActorSegments=isTouchDevice?14:20;
+  const bathActorSegments=isTouchDevice?10:20;
   function makeBathGuest(x,y,z,pose="soaking",heading=0,phase=0) {
     const root=new TransformNode("imperial-bath-guest",scene);
     root.position.set(x,y,z);root.rotation.y=heading;
@@ -5166,6 +5989,9 @@ export async function createRoyalCity(engine, canvas) {
       part("bath-guest-neck",[0,.76,-.035],[.18,.25,.18],bathSkin,"cylinder");
       part("bath-guest-head",[0,.99,-.055],[.36,.43,.34],bathSkin);
       part("bath-guest-wet-hair",[0,1.17,-.01],[.39,.19,.36],bathHair);
+      part("bath-guest-hair-bun",[0,1.24,.14],[.2,.2,.2],bathHair);
+      for(const side of [-1,1])part("bath-guest-eye",[side*.07,.99,-.2],[.045,.035,.025],npcDark);
+      part("bath-guest-mouth",[0,.88,-.205],[.07,.02,.02],mats.flowers);
       for(const side of [-1,1])part("bath-guest-resting-arm",[side*.48,.43,.08],[.19,.20,.62],bathSkin);
     } else if(pose==="scrubbed") {
       part("bath-treatment-reclining-body",[0,.48,0],[.72,.48,1.22],bathTowel);
@@ -5177,6 +6003,10 @@ export async function createRoyalCity(engine, canvas) {
       part("bath-attendant-tunic",[0,.76,.05],[.52,.72,.38],bathClothBlue);
       part("bath-attendant-head",[0,1.28,-.02],[.34,.39,.32],bathSkin);
       part("bath-attendant-hair",[0,1.45,.02],[.37,.18,.34],bathHair);
+      part("bath-attendant-hair-bun",[0,1.52,.14],[.19,.19,.19],bathHair);
+      for(const side of [-1,1])part("bath-attendant-eye",[side*.065,1.28,-.17],[.045,.035,.025],npcDark);
+      part("bath-attendant-mouth",[0,1.17,-.175],[.07,.02,.02],mats.flowers);
+      part("bath-attendant-apron",[0,.72,-.2],[.4,.52,.05],bathTowel);
       for(const side of [-1,1]) {
         part("bath-attendant-kneeling-leg",[side*.20,.22,.34],[.25,.30,.58],bathTowel);
         const arm=part("bath-attendant-working-arm",[side*.28,.78,-.40],[.15,.18,.72],bathSkin);
@@ -5194,7 +6024,10 @@ export async function createRoyalCity(engine, canvas) {
     // Gallery deck is y=5.39; 6.97 is visitor eye height, not floor height.
     const baseY=inPublicLibrary?(z<-92?5.39:.96):(z<-70?8.62:0);
     root.position.set(x,baseY,z);root.rotation.y=heading;
-    const outfit=role==="guard"?npcCloth[0]:role==="merchant"||role==="butler"?npcCloth[3]:role==="maid"?npcCloth[5]:role==="hostess"?npcCloth[Math.abs(Math.floor(phase*7))%npcCloth.length]:npcCloth[Math.abs(Math.floor(phase*3))%npcCloth.length];
+    const outfit=role==="guard"?npcCloth[0]:role==="merchant"||role==="butler"?npcCloth[3]:role==="maid"?npcCloth[5]:role==="noble"?npcCloth[4]:role==="adventurer"?npcCloth[2]:role==="hostess"?npcCloth[Math.abs(Math.floor(phase*7))%npcCloth.length]:npcCloth[Math.abs(Math.floor(phase*3))%npcCloth.length];
+    const accent=npcCloth[(Math.abs(Math.floor(phase*11))+2)%npcCloth.length];
+    const hairVariant=Math.abs(Math.floor(phase*10))%5;
+    const longCoat=role==="noble"||role==="hostess"||role==="maid"||hairVariant===1;
     const skin=phase%2?npcSkin:npcSkinLight;
     const hair=npcHair[Math.abs(Math.floor(phase*5))%npcHair.length];
     const part=(name,pos,size,material,kind="box")=>{
@@ -5203,8 +6036,9 @@ export async function createRoyalCity(engine, canvas) {
       // must not share the torso's resolution. Silhouettes stay smooth because
       // small parts are only ever seen small on screen.
       const largest=Math.max(size[0],size[1],size[2]);
-      const sphereSegments=largest>=.5?(isTouchDevice?12:16):largest>=.25?(isTouchDevice?10:12):(isTouchDevice?6:8);
-      const mesh=sharedActorPrimitive(name,kind==="sphere"?"sphere":kind==="cylinder"?"cylinder":"box",kind==="sphere"?sphereSegments:kind==="cylinder"?(isTouchDevice?12:20):1);
+      const facePart=/head|hair|jaw|cheek|nose|ear/.test(name);
+      const sphereSegments=facePart?(isTouchDevice?8:14):largest>=.5?(isTouchDevice?7:14):largest>=.25?(isTouchDevice?6:12):(isTouchDevice?5:8);
+      const mesh=sharedActorPrimitive(name,kind==="sphere"?"sphere":kind==="cylinder"?"cylinder":"box",kind==="sphere"?sphereSegments:kind==="cylinder"?(isTouchDevice?7:20):1);
       mesh.position.set(pos[0],pos[1],pos[2]);mesh.scaling.set(size[0],size[1],size[2]);
       mesh.material=material;mesh.parent=root;mesh.isPickable=false;return mesh;
     };
@@ -5220,9 +6054,10 @@ export async function createRoyalCity(engine, canvas) {
         sleeve.rotation.x=-.62;
         part("npc-hand",[side*.30,.83,-.39],[.13,.16,.13],skin,"sphere");
       } else {
-        part("npc-boot",[side*.115,.105,.035],[.22,.20,.37],npcLeather);
-        part("npc-trouser",[side*.115,.49,0],[.205,.69,.23],npcLeather,"sphere");
-        part("npc-knee",[side*.115,.69,0],[.205,.22,.23],outfit,"sphere");
+        part("npc-boot",[side*.105,.09,.03],[.19,.18,.34],npcLeather);
+        part("npc-boot-cuff",[side*.105,.22,0],[.21,.1,.24],accent);
+        part("npc-trouser",[side*.105,.52,0],[.185,.78,.21],role==="guard"?npcCloth[0]:npcLeather,"sphere");
+        part("npc-knee",[side*.105,.62,-.015],[.185,.2,.21],outfit,"sphere");
         if(pose==="beckoning"&&role==="hostess"&&side===1) {
           // A raised arm, softly bent wrist and curled fingers visibly beckon visitors.
           const raisedSleeve=part("velvet-rose-welcoming-sleeve",[.43,1.43,-.015],[.19,.49,.20],outfit,"sphere");
@@ -5235,8 +6070,10 @@ export async function createRoyalCity(engine, canvas) {
           }
           part("velvet-rose-wrist-bangle",[.61,1.61,-.06],[.22,.055,.22],npcGold,"cylinder");
         } else {
-          part("npc-sleeve",[side*.34,1.23,0],[.19,.52,.20],outfit,"sphere");
-          part("npc-hand",[side*.35,.91,.015],[.13,.16,.13],skin,"sphere");
+          part("npc-upper-arm",[side*.315,1.34,0],[.17,.36,.18],outfit,"sphere");
+          part("npc-forearm",[side*.335,1.06,.01],[.145,.34,.155],accent,"sphere");
+          part("npc-sleeve-cuff",[side*.34,.92,.015],[.17,.09,.18],npcWhite);
+          part("npc-hand",[side*.345,.82,.02],[.115,.15,.12],skin,"sphere");
         }
       }
       if(role==="guard") {
@@ -5244,9 +6081,13 @@ export async function createRoyalCity(engine, canvas) {
         part("npc-bracer",[side*.35,seatedPose?.92:1.03,-.12],[.22,.22,.22],npcMetal);
       }
     }
-    part("npc-hips",[0,seatedPose?.48:.86,0],[.43,.25,.28],npcLeather,"sphere");
-    part("npc-tunic",[0,seatedPose?.98:1.23,0],[.58,.70,.34],outfit,"sphere");
-    part("npc-tunic-hem",[0,seatedPose?.63:.91,0],[.59,.12,.35],outfit);
+    part("npc-hips",[0,seatedPose?.48:.90,0],[.4,.24,.27],npcLeather,"sphere");
+    part("npc-tunic",[0,seatedPose?.98:1.25,0],[.52,.64,.32],outfit,"sphere");
+    part("npc-chest-panel",[0,seatedPose?1.02:1.29,-.165],[.34,.46,.045],accent);
+    part("npc-collar",[0,seatedPose?1.3:1.54,-.1],[.36,.13,.24],npcWhite,"sphere");
+    for(let b=0;b<3;b++)part("npc-coat-button",[0,(seatedPose?1.14:1.4)-b*.14,-.2],[.04,.04,.025],npcGold,"sphere");
+    if(longCoat&&!seatedPose)part("npc-long-coat",[0,.72,.035],[.54,.52,.4],outfit,"sphere");
+    part("npc-tunic-hem",[0,seatedPose?.63:.95,0],[.53,.11,.34],accent);
     if(role==="hostess"){
       part("hostess-skirt",[0,.91,0],[.62,.62,.42],hostessSatin,"sphere");
       part("hostess-bodice",[0,1.32,-.015],[.43,.44,.36],hostessSatin,"sphere");
@@ -5260,46 +6101,105 @@ export async function createRoyalCity(engine, canvas) {
         part("hostess-corset-lacing",[0,1.37-lace*.09,-.252],[.025,.055,.018],hostessGold);
       }
       part("hostess-pearl-necklace",[0,1.56,-.205],[.19,.055,.035],hostessPearl,"sphere");
-      part("hostess-earring-left",[-.19,1.68,-.04],[.055,.13,.055],hostessGold,"sphere");
-      part("hostess-earring-right",[.19,1.68,-.04],[.055,.13,.055],hostessGold,"sphere");
+      part("hostess-earring-left",[-.17,1.66,-.04],[.055,.13,.055],hostessGold,"sphere");
+      part("hostess-earring-right",[.17,1.66,-.04],[.055,.13,.055],hostessGold,"sphere");
       part("hostess-apron",[0,1.05,-.205],[.40,.48,.035],hostessSatin);
     }
-    if(role==="maid"){part("palace-maid-long-apron",[0,1.05,-.205],[.43,.56,.045],npcWhite);part("palace-maid-collar",[0,1.55,-.17],[.34,.12,.10],npcWhite);part("palace-maid-cap",[0,2.06,-.01],[.38,.09,.32],npcWhite);part("palace-maid-hair-bun",[0,1.91,.18],[.22,.22,.22],hair,"sphere");}
+    if(role==="maid"){part("palace-maid-long-apron",[0,1.05,-.205],[.43,.56,.045],npcWhite);part("palace-maid-collar",[0,1.55,-.17],[.34,.12,.10],npcWhite);part("palace-maid-cap",[0,1.98,-.01],[.38,.09,.32],npcWhite);part("palace-maid-hair-bun",[0,1.88,.16],[.22,.22,.22],hair,"sphere");}
     if(role==="butler"){part("palace-butler-waistcoat",[0,1.25,-.19],[.39,.48,.08],npcDark);part("palace-butler-shirt-front",[0,1.27,-.245],[.16,.42,.035],npcWhite);part("palace-butler-bowtie",[0,1.56,-.22],[.22,.10,.08],npcGold);for(let b=0;b<3;b++)part("palace-butler-button-"+b,[0,1.36-b*.12,-.29],[.045,.045,.025],npcGold,"sphere");}
     const upperShift=seatedPose?-.24:0;
-    part("npc-belt",[0,seatedPose?.72:1.00,-.012],[.56,.085,.37],npcLeather);
-    part("npc-belt-buckle",[0,seatedPose?.73:1.01,-.205],[.09,.10,.035],npcGold);
-    part("npc-neck",[0,1.61+upperShift,0],[.14,.16,.14],skin,"cylinder");
-    // Compact head with distinct hairline, ears, eyes and nose.
-    part("npc-head",[0,1.78+upperShift,0],[.34,.39,.31],skin,"sphere");
-    part("npc-ear-left",[-.175,1.78+upperShift,0],[.075,.12,.09],skin,"sphere");
-    part("npc-ear-right",[.175,1.78+upperShift,0],[.075,.12,.09],skin,"sphere");
-    part("npc-hair-cap",[0,1.94+upperShift,.005],[.365,.19,.34],hair,"sphere");
-    part("npc-hair-back",[0,1.80+upperShift,.105],[.32,.28,.18],hair,"sphere");
-    if(role==="hostess"){part("hostess-long-hair",[0,1.68,.20],[.29,.72,.17],hair,"sphere");part("hostess-hair-lock-left",[-.17,1.70,-.04],[.11,.48,.12],hair,"sphere");part("hostess-hair-lock-right",[.17,1.70,-.04],[.11,.48,.12],hair,"sphere");}
+    const headY=1.77+upperShift;
+    part("npc-belt",[0,seatedPose?.72:1.02,-.012],[.5,.08,.34],npcLeather);
+    part("npc-belt-buckle",[0,seatedPose?.73:1.03,-.185],[.09,.1,.035],npcGold);
+    part("npc-belt-pouch",[.24,seatedPose?.66:.96,-.1],[.16,.2,.1],accent);
+    part("npc-neck",[0,1.59+upperShift,0],[.125,.16,.125],skin,"cylinder");
+    // Smaller head on a taller frame (roughly seven heads), with jaw,
+    // brows, lashes, mouth and cheek colour so faces read up close.
+    part("npc-head",[0,headY,0],[.295,.35,.275],skin,"sphere");
+    part("npc-jaw",[0,headY-.13,-.035],[.22,.18,.22],skin,"sphere");
+    part("npc-ear-left",[-.15,headY,0],[.06,.105,.08],skin,"sphere");
+    part("npc-ear-right",[.15,headY,0],[.06,.105,.08],skin,"sphere");
+    part("npc-hair-cap",[0,headY+.135,.012],[.32,.17,.3],hair,"sphere");
+    part("npc-hair-fringe",[0,headY+.115,-.115],[.27,.09,.1],hair,"sphere");
+    if(role==="hostess"||hairVariant===1){
+      part("npc-long-hair",[0,headY-.28,.16],[.27,.72,.16],hair,"sphere");
+      part("npc-hair-lock-left",[-.155,headY-.18,-.03],[.09,.46,.11],hair,"sphere");
+      part("npc-hair-lock-right",[.155,headY-.18,-.03],[.09,.46,.11],hair,"sphere");
+    }else if(hairVariant===2){
+      part("npc-ponytail",[0,headY-.12,.24],[.15,.58,.15],hair,"sphere");
+      part("npc-hair-tie",[0,headY+.16,.17],[.13,.07,.13],accent);
+    }else if(hairVariant===3){
+      part("npc-hair-bun",[0,headY+.24,.1],[.19,.19,.19],hair,"sphere");
+      part("npc-hair-side-left",[-.15,headY-.05,.04],[.08,.3,.16],hair,"sphere");
+      part("npc-hair-side-right",[.15,headY-.05,.04],[.08,.3,.16],hair,"sphere");
+    }else if(hairVariant===4&&role!=="guard"&&role!=="merchant"&&role!=="maid"){
+      part("npc-hood",[0,headY+.1,.07],[.38,.34,.36],accent,"sphere");
+      part("npc-hood-point",[0,headY+.3,.16],[.16,.2,.2],accent,"sphere");
+    }else{
+      part("npc-hair-back",[0,headY+.01,.1],[.29,.27,.16],hair,"sphere");
+      part("npc-hair-side-part",[-.1,headY+.16,-.08],[.18,.08,.16],hair,"sphere");
+    }
     for(const side of [-1,1]) {
-      part("npc-eye",[side*.075,1.80,-.148],[.045,.035,.025],npcWhite,"sphere");
-      part("npc-pupil",[side*.075,1.80,-.168],[.019,.025,.012],npcDark,"sphere");
+      part("npc-eye",[side*.066,headY+.015,-.132],[.052,.045,.025],npcWhite,"sphere");
+      part("npc-pupil",[side*.066,headY+.015,-.152],[.024,.034,.014],npcDark,"sphere");
+      part("npc-eye-glint",[side*.058,headY+.032,-.16],[.01,.012,.008],npcWhite,"sphere");
+      const brow=part("npc-brow",[side*.068,headY+.085,-.14],[.075,.016,.02],hair);
+      brow.rotation.z=side*-.12;
+      part("npc-cheek",[side*.095,headY-.075,-.115],[.07,.045,.025],mats.flowers,"sphere");
     }
-    part("npc-nose",[0,1.755,-.17],[.055,.075,.055],skin,"sphere");
+    part("npc-nose",[0,headY-.035,-.15],[.045,.07,.05],skin,"sphere");
+    part("npc-mouth",[0,headY-.115,-.14],[.07,.018,.02],mats.flowers);
     if(role==="guard") {
-      part("npc-helmet-rim",[0,2.00,0],[.39,.075,.36],npcMetal);
-      part("npc-helmet-crown",[0,2.09,.015],[.29,.15,.28],npcMetal,"sphere");
-      part("npc-chest-armor",[0,1.28,-.18],[.49,.48,.075],npcMetal);
-      part("npc-armor-crest",[0,1.30,-.226],[.13,.20,.025],npcGold);
-      part("npc-cloak",[0,1.28,.19],[.48,.67,.055],npcCloth[4]);
+      part("npc-helmet-rim",[0,headY+.2,0],[.36,.07,.34],npcMetal);
+      part("npc-helmet-crown",[0,headY+.3,.015],[.27,.17,.26],npcMetal,"sphere");
+      part("npc-helmet-plume",[0,headY+.42,.03],[.07,.18,.42],npcCloth[0],"sphere");
+      part("npc-chest-armor",[0,1.3+upperShift,-.17],[.46,.48,.07],npcMetal);
+      part("npc-armor-crest",[0,1.32+upperShift,-.215],[.13,.2,.025],npcGold);
+      part("npc-cloak",[0,1.24+upperShift,.19],[.47,.72,.055],npcCloth[0]);
+      if(!seatedPose){
+        const spear=part("npc-guard-spear-shaft",[.48,1.25,-.12],[.045,2.5,.045],npcLeather,"cylinder");
+        part("npc-guard-spear-tip",[.48,2.62,-.12],[.09,.28,.09],npcMetal,"sphere");
+        part("npc-guard-shield",[-.46,1.08,-.14],[.1,.78,.58],npcCloth[0]);
+        part("npc-guard-shield-crest",[-.52,1.12,-.14],[.035,.3,.24],npcGold);
+      }
     } else if(role==="merchant") {
-      part("npc-apron",[0,1.17,-.19],[.43,.53,.045],npcCloth[5]);
-      part("npc-hat-brim",[0,2.00,0],[.43,.07,.40],npcCloth[3]);
-      part("npc-hat-top",[0,2.10,0],[.27,.18,.25],npcCloth[3],"sphere");
+      part("npc-apron",[0,1.18+upperShift,-.18],[.4,.52,.045],npcCloth[5]);
+      part("npc-hat-brim",[0,headY+.19,0],[.44,.06,.42],npcCloth[3]);
+      part("npc-hat-top",[0,headY+.29,0],[.27,.18,.25],npcCloth[3],"sphere");
+      part("npc-ledger",[-.34,.92+upperShift,-.22],[.3,.4,.07],npcCloth[1]);
+    } else if(role==="adventurer") {
+      part("npc-scarf",[0,1.52+upperShift,-.08],[.38,.16,.3],accent,"sphere");
+      part("npc-backpack",[0,1.24+upperShift,.27],[.44,.58,.24],npcLeather,"sphere");
+      part("npc-bedroll",[0,1.58+upperShift,.28],[.5,.16,.2],npcCloth[2]);
+      const sword=part("npc-sword-scabbard",[-.34,.78,-.08],[.09,.72,.12],npcLeather);
+      sword.rotation.z=.28;
+      part("npc-sword-hilt",[-.44,1.18,-.08],[.2,.06,.06],npcGold);
+      part("npc-back-shield",[.08,1.28+upperShift,.43],[.52,.66,.07],npcMetal);
+      part("npc-back-shield-crest",[.08,1.3+upperShift,.48],[.2,.28,.03],accent);
+    } else if(role==="noble") {
+      part("npc-noble-cape",[0,1.16+upperShift,.2],[.52,.95,.06],npcCloth[4]);
+      part("npc-noble-circlet",[0,headY+.17,-.06],[.3,.05,.28],npcGold);
+      part("npc-noble-jewel",[0,1.46+upperShift,-.2],[.09,.12,.04],npcCloth[0],"sphere");
+      part("npc-noble-cane",[.42,.62,-.14],[.04,1.24,.04],npcLeather,"cylinder");
+      part("npc-noble-cane-head",[.42,1.28,-.14],[.09,.09,.09],npcGold,"sphere");
+    } else if(role==="child") {
+      part("npc-child-cap",[0,headY+.18,-.02],[.34,.1,.32],accent,"sphere");
+      part("npc-child-cap-brim",[0,headY+.14,-.2],[.26,.04,.16],accent);
+      part("npc-child-scarf",[0,1.5+upperShift,-.07],[.36,.15,.28],npcCloth[1],"sphere");
+      part("npc-child-book",[0,1.02+upperShift,-.26],[.34,.42,.07],npcCloth[0]);
     } else if(role==="maid") {
-      part("palace-maid-back-bow",[0,1.52,.22],[.34,.22,.10],npcWhite);
+      part("palace-maid-back-bow",[0,1.5+upperShift,.22],[.34,.22,.1],npcWhite);
+      part("palace-maid-tray",[.42,1.02+upperShift,-.18],[.42,.04,.32],npcGold);
+      part("palace-maid-cup",[.42,1.1+upperShift,-.18],[.13,.12,.13],npcWhite,"cylinder");
     } else if(role==="butler") {
-      part("palace-butler-tailcoat",[0,1.22,.20],[.50,.68,.07],npcDark);
+      part("palace-butler-tailcoat",[0,1.2+upperShift,.2],[.48,.72,.07],npcDark);
+      part("palace-butler-towel",[-.38,1.08+upperShift,-.1],[.16,.42,.05],npcWhite);
     } else {
-      part("npc-cloak",[0,1.25,.19],[.49,.65,.06],npcCloth[(Math.floor(phase*7)+2)%npcCloth.length]);
+      part("npc-cloak",[0,1.22+upperShift,.19],[.47,.7,.06],accent);
+      if(hairVariant===0)part("npc-shoulder-bag",[-.36,.92,-.06],[.26,.34,.14],npcLeather);
     }
-    if(phase%3===0) part("npc-beard",[0,(seatedPose?1.66-.24:1.66),-.12],[.20,.17,.12],npcBeard,"sphere");
+    if(phase%3===0&&role!=="hostess"&&role!=="maid"&&role!=="child") part("npc-beard",[0,headY-.14,-.1],[.19,.18,.13],npcBeard,"sphere");
+    if(role==="child")root.scaling.set(.74,.74,.74);
 
     // Static residents are merged by material on every device: the detailed
     // silhouette stays intact while the renderer submits far fewer draw calls.
@@ -5345,7 +6245,24 @@ export async function createRoyalCity(engine, canvas) {
 
   // Populate detailed residents after the first playable frame on touch devices.
   // This spreads GPU buffer uploads across frames instead of exhausting Safari at boot.
+  // Staff and guests for the furnished civic interiors and palace hall,
+  // shared by the desktop and mobile casts.
+  const addInteriorStaff=()=>{
+    makeTownsperson(-52.2,13.9,"merchant",81.2,Math.PI,false);   // bakery counter
+    makeTownsperson(-48.6,20.6,"villager",82.3,-Math.PI/2,false); // bakery customer
+    makeTownsperson(38,-40.6,"merchant",83.4,Math.PI,false);     // apothecary
+    makeTownsperson(35.8,-33.8,"adventurer",84.5,Math.PI/2,false);
+    makeTownsperson(-61,-18.95,"maid",85.6,Math.PI,false);        // infirmary desk
+    makeTownsperson(-57.5,-10.5,"villager",86.7,-Math.PI/2,false);
+    makeTownsperson(66,-35.6,"villager",87.8,Math.PI,false);     // atelier painter
+    makeTownsperson(62.5,-28.5,"noble",88.9,Math.PI/2,false);
+    makeTownsperson(-7.5,-166,"noble",89.1,0,false);             // palace guests
+    makeTownsperson(7.5,-166,"noble",90.2,0,false);
+    makeTownsperson(-14,-145,"adventurer",91.3,Math.PI/2,false);
+    makeTownsperson(14,-152,"maid",92.4,-Math.PI/2,false);
+  };
   const populateResidents=()=>{
+  addInteriorStaff();
   makeBathGuest(27.0,.88,61.0,"soaking",-.25,0);
   makeBathGuest(32.8,.88,64.5,"soaking",Math.PI+.25,1);
   makeBathGuest(29.8,.88,66.0,"soaking",Math.PI/2,2);
@@ -5376,7 +6293,7 @@ export async function createRoyalCity(engine, canvas) {
   // Guild staff and adventurers: visible inside the great hall, around the counter and tables.
   makeTownsperson(-23.0,-26.0,"merchant",25.2,Math.PI,false);
   makeTownsperson(-31.0,-18.0,"guard",26.4,Math.PI/2,false);
-  makeTownsperson(-15.0,-18.5,"villager",27.6,-Math.PI/2,false);
+  makeTownsperson(-15.0,-18.5,"adventurer",27.6,-Math.PI/2,false);
   makeTownsperson(-27.5,-23.0,"villager",28.8,.2,false);
 
   // Two readers sit at the ground-floor study tables; the third resident
@@ -5410,8 +6327,7 @@ export async function createRoyalCity(engine, canvas) {
   }
   // Children browsing the market; their smaller proportions distinguish them from adults.
   for(const [x,z,phase,heading] of [[-2.4,-16,41,.4],[2.2,-23,42,-.7],[-1.8,-34,43,.2]]) {
-    const child=makeTownsperson(x,z,"villager",phase,heading,false);
-    child.scaling.set(.72,.72,.72);
+    makeTownsperson(x,z,"child",phase,heading,false);
   }
   // A pair of friendly market dogs, with modeled muzzles, ears, collars and tails.
   const dogCoat=mat(scene,"market-dog-coat",new Color3(.62,.40,.22),.94);
@@ -5461,7 +6377,7 @@ export async function createRoyalCity(engine, canvas) {
   makeTownsperson(69.0,4.2,"merchant",68.4,Math.PI,false);
   // More adventurers gather around the guild tables and notice board.
   makeTownsperson(-18.0,-17.0,"guard",69.5,Math.PI/2,false);
-  makeTownsperson(-29.0,-21.0,"villager",70.6,-Math.PI/2,false);
+  makeTownsperson(-29.0,-21.0,"adventurer",70.6,-Math.PI/2,false);
   // Adult hostess staff for the Velvet Rose, stationed throughout its lounge.
   makeTownsperson(86.0,-10.0,"hostess",26.1,Math.PI,false);
   makeTownsperson(96.0,-10.0,"hostess",27.3,Math.PI,false);
@@ -5540,6 +6456,7 @@ export async function createRoyalCity(engine, canvas) {
   if(!isTouchDevice) populateResidents();
   else {
     // Compact, detailed mobile cast; full crowd remains enabled on desktop.
+    addInteriorStaff();
     makeBathGuest(27.0,.88,61.0,"soaking",-.25,0);
     makeBathGuest(32.8,.88,64.5,"soaking",Math.PI+.25,1);
     makeBathGuest(25.8,.88,64.4,"soaking",-Math.PI/2,3);
@@ -5554,9 +6471,9 @@ export async function createRoyalCity(engine, canvas) {
     // Guild: a clerk, a guard and one more adventurer by the notice wall.
     makeTownsperson(-23.0,-26.0,"merchant",25.2,Math.PI,false);
     makeTownsperson(-31.0,-18.0,"guard",26.4,Math.PI/2,false);
-    makeTownsperson(-16.5,-22.5,"villager",71.7,Math.PI,false);
+    makeTownsperson(-16.5,-22.5,"adventurer",71.7,Math.PI,false);
     // A small, carefully placed crowd inside the three taprooms.
-    makeTownsperson(-25.2,4.0,"villager",72.8,Math.PI/2,false);
+    makeTownsperson(-25.2,4.0,"adventurer",72.8,Math.PI/2,false);
     makeTownsperson(45.0,4.0,"villager",73.9,Math.PI,false);
     makeTownsperson(69.0,4.2,"merchant",75.0,Math.PI,false);
 
@@ -5578,13 +6495,19 @@ export async function createRoyalCity(engine, canvas) {
       makeTownsperson(-8.85,marketStallRows[row],"merchant",40+row,-Math.PI/2,false);
       makeTownsperson(8.85,marketStallRows[row],"merchant",41+row,Math.PI/2,false);
     }
-    makeTownsperson(-3.2,-13.0,"villager",47.1,.2,false);
-    makeTownsperson(3.0,-29.0,"villager",48.2,Math.PI-.2,false);
+    makeTownsperson(-3.2,-13.0,"adventurer",47.1,.2,false);
+    makeTownsperson(3.0,-29.0,"child",48.2,Math.PI-.2,false);
     // A few extra townsfolk add life to the mobile plaza without spawning a dense crowd.
     makeTownsperson(-12.0,8.0,"villager",61.2,Math.PI/3,false);
     makeTownsperson(13.0,12.0,"merchant",62.3,-Math.PI/2,false);
     makeTownsperson(-18.0,22.0,"maid",63.4,Math.PI/2,false);
     makeTownsperson(20.0,-8.0,"guard",64.5,Math.PI,false);
+    makeTownsperson(7.5,17.5,"noble",65.6,-.5,false);
+    makeTownsperson(9.3,18.6,"child",66.7,-.9,false);
+    makeTownsperson(-6.5,15.0,"adventurer",67.8,.7,false);
+    makeTownsperson(-19.0,-14.5,"adventurer",68.9,Math.PI,false);
+    makeTownsperson(-27.0,-24.5,"villager",69.1,.3,false);
+    makeTownsperson(-17.5,7.8,"maid",70.2,-Math.PI/2,false);
   }
 
   // Coachmen hold the reins, noble passengers ride inside, and attendants help guests board.
@@ -5805,6 +6728,20 @@ export async function createRoyalCity(engine, canvas) {
       // The white cross-balcony wall is solid, but its central double doorway stays open.
       if(Math.abs(z+120.35)<.82&&Math.abs(x)>4.95)return true;
       for(const deskX of [-9.2,9.2])if(Math.abs(x-deskX)<3.65&&z>-173.25&&z<-171.15)return true;
+      // Hall furniture is solid; carpet, stairs and aisles stay clear.
+      if(Math.abs(x)<5.6&&z<-175.2)return true; // throne dais
+      for(const side of [-1,1]){
+        for(const tz of [-137,-150,-163])
+          if(Math.abs(x-side*20.6)<1.55&&Math.abs(z-tz)<4.15)return true; // banquet tables
+        if(Math.abs(x-side*16.5)<1.05&&z>-131&&z<-123.6)return true; // lounge sofas
+        if(Math.hypot(x-side*14.6,z+127)<1.25)return true; // lounge table
+        if(Math.abs(x-side*25.9)<.85&&Math.abs(z+130)<3.5)return true; // bookcases
+        for(const cz of [-128,-143,-158,-171])
+          if(Math.hypot(x-side*5.6,z-cz)<.75)return true; // candelabra
+        for(const uz of [-133,-144,-155,-166])
+          if(Math.hypot(x-side*24.6,z-uz)<.95)return true; // urns
+        if(Math.hypot(x-side*11.5,z+124.5)<1.0||Math.hypot(x-side*11.5,z+168)<1.0)return true; // planters
+      }
       return false;
     }
     if(Math.abs(z)>116)return true;
@@ -6138,6 +7075,7 @@ export async function createRoyalCity(engine, canvas) {
       camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;
     },
     interact,
+    collides,
     update(dt){
       const input=seatedAt?Vector3.Zero():moveSource();
       const step=Math.min(dt,.045);
@@ -6236,7 +7174,7 @@ export async function createRoyalCity(engine, canvas) {
           actor.root.rotation.x=Math.sin(time*.38+actor.phase)*.008;
         }
       });
-      canopy.forEach(o=>{o.mesh.rotation.z=o.base+Math.sin(time*.35+o.phase)*.025;o.mesh.position.y=o.baseY+Math.sin(time*.35+o.phase)*.16;});
+      canopy.forEach(o=>{if(o.merged){o.mesh.position.y=Math.sin(time*.3+o.phase)*.3;}else{o.mesh.rotation.z=o.base+Math.sin(time*.35+o.phase)*.025;o.mesh.position.y=o.baseY+Math.sin(time*.35+o.phase)*.16;}});
       // Subtle fountain ripples and falling droplets keep the water from feeling static.
       waterRing.scaling.x=1+Math.sin(time*1.2)*.025;
       basinInnerBand.scaling.x=1+Math.sin(time*.9)*.012;
@@ -6284,7 +7222,9 @@ export async function createRoyalCity(engine, canvas) {
           person.root.position.x+=dx/distance*stride;
           person.root.position.z+=dz/distance*stride;
           person.root.rotation.y=Math.atan2(dx,dz)+Math.PI;
-          person.root.position.y=Math.sin(time*8+person.phase)*.025;
+          person.root.position.y=Math.abs(Math.sin(time*7+person.phase))*.045;
+          person.root.rotation.z=Math.sin(time*7+person.phase)*.035;
+          person.root.rotation.x=Math.sin(time*14+person.phase)*.012;
         }
       });
       yellowBirds.forEach(bird=>{const dip=bird.drink?Math.max(0,Math.sin(time*1.8+bird.phase))*.20:0;bird.root.position.y=bird.baseY-dip;bird.root.rotation.x=bird.drink?Math.sin(time*1.8+bird.phase)*.16:Math.sin(time*2.4+bird.phase)*.025;bird.root.rotation.y=Math.sin(time*.55+bird.phase)*.18;});

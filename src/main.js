@@ -40,6 +40,18 @@ async function boot() {
     palace:[7,3.4,-74,.10,-.20],
     guild:[-6,2.4,8,-.55,-.08],
     fountain:[24,2.6,20,.55,-.05],
+    // Interior viewpoints for checking the furnished rooms.
+    "palace-hall":[0,10.34,-140,0,.05],
+    "guild-inside":[-23,2.3,-11.2,0,.05],
+    tavern:[-27.6,2.1,9.6,.62,.05],
+    library:[-41.5,2.8,-81.5,-Math.PI/2,.04],
+    bakery:[-51,2.1,23.2,0,.03],
+    apothecary:[38,2.1,-33.6,0,.03],
+    bath:[30,2.4,47.5,0,.05],
+    velvet:[91,2.2,-5,0,.03],
+    people:[11.5,1.72,13.8,-2.25,.02],
+    horse:[20.5,1.9,-77.7,-Math.PI/2,.02],
+    yggdrasil:[0,1.72,27,.16,-.34],
   };
   const viewName=new URLSearchParams(location.search).get("view");
   if(viewName&&viewPresets[viewName])world.teleport(...viewPresets[viewName]);
