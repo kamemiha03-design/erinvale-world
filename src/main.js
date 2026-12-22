@@ -73,6 +73,7 @@ async function boot() {
   window.addEventListener("keydown",event=>{if(event.key==="Escape")setMapOpen(false);});
 
   world.onMovement=(moving,position,location)=>{
+    document.body.classList.toggle("moving",!!moving);
     const mapDot=document.querySelector("#map-player");
     if(mapDot){mapDot.setAttribute("cx",Math.max(4,Math.min(356,(position.x+112)/224*360)).toFixed(1));mapDot.setAttribute("cy",Math.max(4,Math.min(466,(80-position.z)/270*470)).toFixed(1));}
 

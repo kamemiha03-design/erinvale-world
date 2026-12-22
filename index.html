@@ -13,6 +13,8 @@
   <body>
     <main id="game-shell">
       <canvas id="renderCanvas" aria-label="エリンヴェイルの3Dワールド"></canvas>
+    <div id="comfort-vignette" aria-hidden="true"></div>
+    <div id="center-dot" aria-hidden="true"></div>
       <section id="loading" class="overlay">
         <div class="loading-mark">✧</div>
         <p class="eyebrow">A WORLD BEYOND THE GATE</p>
@@ -22,8 +24,9 @@
       </section>
       <div id="hud" class="hud hidden">
         <div class="location"><span class="location-dot"></span><span id="location-name">王都エリンヴェイル</span></div>
-        <div class="hint" id="hint">画面をダブルタップして前進・ドラッグで見回す</div>
+        <div class="hint" id="hint">左下スティックで移動／画面をなでて向きを変える</div>
         <div class="quest" id="quest-objective">✦ 街の記憶めぐり — 冒険者ギルドで依頼を受ける</div>
+        <button id="comfort-toggle" class="bgm-toggle" type="button" aria-pressed="true">酔い対策 強</button>
         <button id="bgm-toggle" class="bgm-toggle" type="button" aria-pressed="true">♫ BGM ON</button>
       </div>
 
@@ -54,8 +57,10 @@
       </section>
       <div id="mobile-controls" class="mobile-controls hidden">
         <div id="move-pad" class="move-pad" aria-label="移動スティック"><div id="move-knob"></div></div>
-        <div class="look-label">左下スティック：移動・画面ドラッグ：視点</div>
-        <button id="walk-toggle" class="walk-toggle" type="button">歩く ▶</button>
+        <div class="look-label">スティック：移動・なでる／◀ ▶：向き</div>
+        <button id="turn-left" class="turn-button" type="button" aria-label="左を向く">◀</button>
+        <button id="turn-right" class="turn-button" type="button" aria-label="右を向く">▶</button>
+        <button id="walk-toggle" class="walk-toggle" type="button">前へ歩く ▶</button>
         <button id="interact" class="interact" type="button">調べる</button>
       </div>
       <div id="desktop-hint" class="desktop-hint hidden">WASD / 矢印キー：移動　マウス：視点　Esc：カーソル表示</div>

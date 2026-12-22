@@ -6904,7 +6904,9 @@ export async function createRoyalCity(engine, canvas) {
 
     // Camera, collision and interaction.
   const camera=new UniversalCamera("first-person-explorer",new Vector3(0,1.72,27),scene);
-  camera.minZ=.08;camera.fov=.92;camera.inputs.clear();camera.rotation.y=Math.PI;
+  // Fixed, slightly narrow FOV: peripheral optic flow is a sickness
+  // trigger, and the FOV never changes while moving. No head bob, no roll.
+  camera.minZ=.08;camera.fov=.86;camera.inputs.clear();camera.rotation.y=Math.PI;camera.rotation.z=0;
   // A restrained cinematic pass: soft highlight bloom and edge smoothing.
   // Kept deliberately light so Safari on recent iPhones can sustain the frame rate.
 
@@ -6920,7 +6922,9 @@ export async function createRoyalCity(engine, canvas) {
     cinematic.bloomKernel=64;
     cinematic.imageProcessingEnabled=false;
   }
-  let yaw=0,pitch=0,moveSource=()=>Vector3.Zero();
+  let yaw=0,pitch=0,targetYaw=0,targetPitch=0,moveSource=()=>Vector3.Zero();
+  // Comfort (anti motion-sickness) defaults: slower walk, limited pitch.
+  let comfortStrong=true,pitchLimit=.55,maxSpeed=3.2;
   const velocity=new Vector3();
   let libraryUpperLevel=false;
   let velvetRoseUpperLevel=false;
@@ -7178,8 +7182,9 @@ export async function createRoyalCity(engine, canvas) {
       camera.position.x=nearestSeat.x;
       camera.position.z=nearestSeat.z;
       camera.position.y=2.02;
-      yaw=nearestSeat.yaw;
-      pitch=0;
+      yaw=targetYaw=nearestSeat.yaw;
+      pitch=targetPitch=0;
+      velocity.set(0,0,0);
       camera.rotation.y=Math.PI-yaw;
       camera.rotation.x=0;
       document.querySelector("#hint").textContent="読書席に座った。もう一度「調べる／座る」を押すと立ち上がる。";
@@ -7398,7 +7403,17 @@ export async function createRoyalCity(engine, canvas) {
     setMovementSource(fn){moveSource=fn;},
     onMovement:null,
     onDoor:null,
-    turn(dx,dy){yaw+=dx;pitch=Scalar.Clamp(pitch+dy,-1.05,1.05);camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;},
+    // Turn requests move a target; update() eases the camera toward it
+    // with no overshoot and no inertia, so the view stops when the
+    // finger stops.
+    turn(dx,dy){targetYaw+=dx;targetPitch=Scalar.Clamp(targetPitch+dy,-pitchLimit,pitchLimit);},
+    setComfort(strong){
+      comfortStrong=!!strong;
+      pitchLimit=comfortStrong?.55:.85;
+      maxSpeed=comfortStrong?3.2:4.2;
+      targetPitch=Scalar.Clamp(targetPitch,-pitchLimit,pitchLimit);
+    },
+    getPose(){return {x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,targetYaw,targetPitch,speed:Math.hypot(velocity.x,velocity.z),fov:camera.fov,roll:camera.rotation.z};},
     // Jump to a viewpoint (used by ?view= presets in main.js and for
     // screenshot checks). Ground height is then maintained by update().
     teleport(x,y,z,newYaw=0,newPitch=0){
@@ -7406,7 +7421,8 @@ export async function createRoyalCity(engine, canvas) {
       palaceOnStair=false;
       if(Math.abs(x)<27&&z<-113&&z>-183)palaceUpperLevel=y>14;
       camera.position.set(x,y,z);
-      yaw=newYaw;pitch=Scalar.Clamp(newPitch,-1.05,1.05);
+      yaw=targetYaw=newYaw;pitch=targetPitch=Scalar.Clamp(newPitch,-pitchLimit,pitchLimit);
+      velocity.set(0,0,0);
       camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;
     },
     interact,
@@ -7415,7 +7431,12 @@ export async function createRoyalCity(engine, canvas) {
       const input=seatedAt?Vector3.Zero():moveSource();
       const step=Math.min(dt,.045);
       const inBathPool=camera.position.x>24.15&&camera.position.x<35.85&&camera.position.z>58.35&&camera.position.z<66.05;
-      const speed=inBathPool?2.25:4.4;
+      const speed=inBathPool?Math.min(1.8,maxSpeed):maxSpeed;
+      // Ease facing toward the drag target (fast enough to feel direct,
+      // smooth enough to avoid judder at the 30 FPS mobile cap).
+      const turnK=1-Math.exp(-step*(comfortStrong?11:15));
+      yaw+=(targetYaw-yaw)*turnK;
+      pitch+=(targetPitch-pitch)*turnK;
       const forward=camera.getDirection(new Vector3(0,0,1));
       forward.y=0;
       if(forward.lengthSquared()>0.0001) forward.normalize();
@@ -7424,8 +7445,16 @@ export async function createRoyalCity(engine, canvas) {
       // Reading input.y here silently discarded every forward/back command,
       // which is why only strafing worked.
       const forwardInput=input.z;
-      const dx=(forward.x*forwardInput+right.x*input.x)*speed*step;
-      const dz=(forward.z*forwardInput+right.z*input.x)*speed*step;
+      // Smooth acceleration/deceleration instead of instant start/stop.
+      const desiredX=(forward.x*forwardInput+right.x*input.x)*speed;
+      const desiredZ=(forward.z*forwardInput+right.z*input.x)*speed;
+      const accelK=1-Math.exp(-step*((forwardInput||input.x)?4.5:7));
+      velocity.x+=(desiredX-velocity.x)*accelK;
+      velocity.z+=(desiredZ-velocity.z)*accelK;
+      if(Math.abs(velocity.x)<.01&&!desiredX)velocity.x=0;
+      if(Math.abs(velocity.z)<.01&&!desiredZ)velocity.z=0;
+      const dx=velocity.x*step;
+      const dz=velocity.z*step;
       const nx=camera.position.x+dx,nz=camera.position.z+dz;
       if(!collides(nx,camera.position.z))camera.position.x=nx;
       if(!collides(camera.position.x,nz))camera.position.z=nz;
@@ -7485,7 +7514,7 @@ export async function createRoyalCity(engine, canvas) {
       camera.position.y=seatedAt?2.02:(onVelvetRoseStair||onVelvetRoseUpper?roseFloorY+1.72:(camera.position.x>-64.5&&camera.position.x<-39.4&&camera.position.z>-97&&camera.position.z<-71?libraryFloorY:(inBathPool?1.34:(onGreatBridge?bridgeSurface(camera.position.z)+1.72:
         (onSmallBridge?smallSurface(camera.position.z)+1.72:
         (onRoyalStair?1.72+stairFloor:(insideRoyalLobby?palaceFloorY+1.72:(onLanding?10.34:1.72))))))));
-      camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;
+      camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;camera.rotation.z=0;
       location.textContent=getLocation(camera.position.x,camera.position.z);
       const moving=input.lengthSquared()>.025 && (Math.abs(camera.position.x-(camera._lastFootX??camera.position.x)) + Math.abs(camera.position.z-(camera._lastFootZ??camera.position.z))>.001);
       camera._lastFootX=camera.position.x;camera._lastFootZ=camera.position.z;

@@ -1,5 +1,13 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 
+// Touch-first controls tuned for a motion-sickness-prone player:
+// - Horizontal drag turns further per finger movement, vertical drag is
+//   deliberately muted (pitch swings are a major sickness trigger).
+// - No double-tap auto-walk (it fired by accident while looking around);
+//   the explicit walk button remains.
+// - The stick has a dead zone and a gentle response curve so small tilts
+//   creep and full tilt walks, instead of lurching at full speed.
+// - Hold-to-turn buttons give a drag-free way to change facing.
 export function attachMobileControls(world, audio) {
   const pad=document.querySelector("#move-pad");
   const knob=document.querySelector("#move-knob");
@@ -7,13 +15,26 @@ export function attachMobileControls(world, audio) {
   const interact=document.querySelector("#interact");
   const bgmToggle=document.querySelector("#bgm-toggle");
   const walkToggle=document.querySelector("#walk-toggle");
+  const comfortToggle=document.querySelector("#comfort-toggle");
+  const turnLeft=document.querySelector("#turn-left");
+  const turnRight=document.querySelector("#turn-right");
   const hint=document.querySelector("#hint");
-  const state={x:0,y:0,pointer:null,lookPointer:null,lastX:0,lastY:0,keys:new Set(),autoWalk:false,lastTap:0,tapX:0,tapY:0,dragged:false};
+  const state={x:0,y:0,pointer:null,lookPointer:null,lastX:0,lastY:0,keys:new Set(),autoWalk:false,turnDir:0,comfortStrong:true};
+  try{state.comfortStrong=localStorage.getItem("erinvale-comfort")!=="weak";}catch{}
+  const applyComfort=()=>{
+    world.setComfort?.(state.comfortStrong);
+    document.body.classList.toggle("comfort-strong",state.comfortStrong);
+    if(comfortToggle){
+      comfortToggle.textContent=state.comfortStrong?"酔い対策 強":"酔い対策 弱";
+      comfortToggle.setAttribute("aria-pressed",String(state.comfortStrong));
+    }
+    try{localStorage.setItem("erinvale-comfort",state.comfortStrong?"strong":"weak");}catch{}
+  };
   const setWalk=(enabled)=>{
     state.autoWalk=enabled;
     walkToggle?.classList.toggle("active",enabled);
-    if(walkToggle)walkToggle.textContent=enabled?"歩行中 ■":"歩く ▶";
-    hint.textContent=enabled?"前進中 — 画面をダブルタップ、または「歩く」で停止":"左下スティックで移動／画面ダブルタップで前進";
+    if(walkToggle)walkToggle.textContent=enabled?"止まる ■":"前へ歩く ▶";
+    hint.textContent=enabled?"前進中 —「止まる」で停止。◀ ▶で向きを変えられます":"左下スティックで移動／画面をなでて向きを変える";
   };
   const release=()=>{
     state.x=0;state.y=0;state.pointer=null;
@@ -22,10 +43,16 @@ export function attachMobileControls(world, audio) {
   function moveStick(event){
     const rect=pad.getBoundingClientRect();
     const dx=event.clientX-(rect.left+rect.width/2),dy=event.clientY-(rect.top+rect.height/2);
-    const radius=rect.width*.32,length=Math.hypot(dx,dy)||1,scale=Math.min(1,radius/length);
+    const radius=rect.width*.36,length=Math.hypot(dx,dy),scale=length>radius?radius/length:1;
     const x=dx*scale,y=dy*scale;
-    state.x=x/radius;state.y=-y/radius;
     knob.style.transform=`translate(${x}px, ${y}px)`;
+    // Dead zone + soft curve: ignore fingertip jitter, creep at small
+    // tilts, reach full speed only near the rim.
+    const mag=Math.min(1,length/radius),dead=.14;
+    if(mag<dead){state.x=0;state.y=0;return;}
+    const shaped=Math.pow((mag-dead)/(1-dead),1.25);
+    state.x=(dx/(length||1))*shaped;
+    state.y=-(dy/(length||1))*shaped;
   }
   pad.addEventListener("pointerdown",event=>{
     event.preventDefault();event.stopPropagation();
@@ -46,9 +73,8 @@ export function attachMobileControls(world, audio) {
     audio.unlock();
     if(event.pointerType==="touch"||event.pointerType==="pen"){
       state.lookPointer=event.pointerId;
-      state.lastX=state.tapX=event.clientX;
-      state.lastY=state.tapY=event.clientY;
-      state.dragged=false;
+      state.lastX=event.clientX;
+      state.lastY=event.clientY;
       try{canvas.setPointerCapture(event.pointerId);}catch{}
     }else if(event.pointerType==="mouse"){
       canvas.requestPointerLock?.();
@@ -58,24 +84,19 @@ export function attachMobileControls(world, audio) {
     if(event.pointerId!==state.lookPointer)return;
     const dx=event.clientX-state.lastX,dy=event.clientY-state.lastY;
     state.lastX=event.clientX;state.lastY=event.clientY;
-    if(Math.abs(event.clientX-state.tapX)+Math.abs(event.clientY-state.tapY)>2)state.dragged=true;
-    if(state.dragged)world.turn(dx*.0085,dy*.0065);
+    // Yaw: ~0.013 rad/px, so a 120px thumb swipe turns about 90 degrees.
+    // Pitch: roughly a quarter of that, and world.turn clamps the range.
+    const yawSens=state.comfortStrong?.013:.016;
+    const pitchSens=state.comfortStrong?.0032:.0045;
+    world.turn(dx*yawSens,dy*pitchSens);
   });
-  canvas.addEventListener("pointerup",event=>{
-    if(event.pointerId!==state.lookPointer)return;
-    const moved=Math.hypot(event.clientX-state.tapX,event.clientY-state.tapY);
-    state.lookPointer=null;
-    if(moved<18){
-      const now=performance.now();
-      if(now-state.lastTap<480){
-        setWalk(!state.autoWalk);
-        state.lastTap=0;
-      }else state.lastTap=now;
-    }
-  });
-  canvas.addEventListener("pointercancel",()=>{state.lookPointer=null;});
+  const endLook=event=>{
+    if(event.pointerId===state.lookPointer)state.lookPointer=null;
+  };
+  canvas.addEventListener("pointerup",endLook);
+  canvas.addEventListener("pointercancel",endLook);
   document.addEventListener("mousemove",event=>{
-    if(document.pointerLockElement===canvas)world.turn(event.movementX*.0032,event.movementY*.0025);
+    if(document.pointerLockElement===canvas)world.turn(event.movementX*.0032,event.movementY*.0018);
   });
   document.addEventListener("pointerlockchange",()=>{
     if(document.pointerLockElement!==canvas&&state.keys.size===0)setWalk(false);
@@ -89,7 +110,7 @@ export function attachMobileControls(world, audio) {
   });
   window.addEventListener("keyup",event=>state.keys.delete(event.key.toLowerCase()));
   window.addEventListener("blur",()=>{
-    state.keys.clear();release();setWalk(false);
+    state.keys.clear();release();setWalk(false);state.turnDir=0;
   });
   interact.addEventListener("click",()=>{audio.unlock();world.interact();});
   bgmToggle?.addEventListener("click",()=>{
@@ -101,6 +122,45 @@ export function attachMobileControls(world, audio) {
   walkToggle?.addEventListener("click",()=>{
     audio.unlock();setWalk(!state.autoWalk);
   });
+  comfortToggle?.addEventListener("click",()=>{
+    audio.unlock();
+    state.comfortStrong=!state.comfortStrong;
+    applyComfort();
+    hint.textContent=state.comfortStrong?"酔い対策「強」: ゆっくり歩き、上下の視点は控えめ":"酔い対策「弱」: 少し速く歩けます";
+  });
+
+  // Hold-to-turn buttons: steady ~55 deg/s (strong) so facing can be
+  // changed without dragging at all. Stops the moment the finger lifts.
+  let turnFrame=0,turnLast=0;
+  const turnStep=now=>{
+    if(!state.turnDir){turnFrame=0;return;}
+    const dt=Math.min(.05,(now-turnLast)/1000||0);
+    turnLast=now;
+    world.turn(state.turnDir*(state.comfortStrong?.95:1.25)*dt,0);
+    turnFrame=requestAnimationFrame(turnStep);
+  };
+  const bindTurn=(button,dir)=>{
+    if(!button)return;
+    const start=event=>{
+      event.preventDefault();event.stopPropagation();audio.unlock();
+      state.turnDir=dir;turnLast=performance.now();
+      button.classList.add("active");
+      if(!turnFrame)turnFrame=requestAnimationFrame(turnStep);
+    };
+    const stop=()=>{
+      if(state.turnDir===dir)state.turnDir=0;
+      button.classList.remove("active");
+    };
+    button.addEventListener("pointerdown",start);
+    button.addEventListener("pointerup",stop);
+    button.addEventListener("pointercancel",stop);
+    button.addEventListener("pointerleave",stop);
+    button.addEventListener("contextmenu",event=>event.preventDefault());
+  };
+  bindTurn(turnLeft,-1);
+  bindTurn(turnRight,1);
+
+  applyComfort();
   world.setMovementSource(()=>{
     let x=state.x,y=state.y;
     if(state.keys.has("a")||state.keys.has("arrowleft"))x-=1;

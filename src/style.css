@@ -30,9 +30,9 @@ body { overscroll-behavior: none; }
 .location-dot { width: 6px; height: 6px; border-radius: 50%; background: #d5b477; box-shadow: 0 0 10px #d5b477; }
 .hint { max-width: min(56vw, 560px); color: #fff2d5; font-size: 11px; line-height: 1.6; text-shadow: 0 1px 5px #000; padding: 8px 12px; border-radius: 4px; background: #101a1c88; backdrop-filter: blur(6px); }
 .mobile-controls { position: absolute; inset: auto 0 env(safe-area-inset-bottom); height: 174px; pointer-events: none; }
-.move-pad { pointer-events: auto; position: absolute; left: 24px; bottom: 20px; width: 112px; height: 112px; border: 1px solid #f3e6c477; border-radius: 50%; background: #101a1c55; backdrop-filter: blur(5px); touch-action: none; }
+.move-pad { pointer-events: auto; position: absolute; left: 24px; bottom: 20px; width: 132px; height: 132px; border: 1px solid #f3e6c477; border-radius: 50%; background: #101a1c55; backdrop-filter: blur(5px); touch-action: none; }
 .move-pad::before { content: ""; position: absolute; inset: 28px; border: 1px solid #f3e6c433; border-radius: 50%; }
-#move-knob { position: absolute; width: 42px; height: 42px; left: 35px; top: 35px; border-radius: 50%; background: #d7c39a; opacity: .88; box-shadow: 0 2px 12px #0008; }
+#move-knob { position: absolute; width: 50px; height: 50px; left: 41px; top: 41px; border-radius: 50%; background: #d7c39a; opacity: .88; box-shadow: 0 2px 12px #0008; }
 .look-label { position: absolute; right: 18px; bottom: 31px; color: #fff2d5aa; font-size: 10px; text-shadow: 0 1px 4px #000; }
 .interact { pointer-events: auto; min-width: 72px; min-height: 42px; cursor: pointer; -webkit-tap-highlight-color: transparent; position: absolute; right: 20px; bottom: 72px; border: 1px solid #e6d4a477; border-radius: 24px; color: #fff2d5; background: #172729bb; padding: 9px 18px; font: inherit; font-size: 11px; }
 .desktop-hint { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); color: #fff2d5; background: #101a1caa; padding: 10px 16px; border-radius: 3px; font-size: 11px; }
@@ -41,8 +41,8 @@ button:active { transform: scale(.96); }
 @media (max-width: 600px) {
   .location { font-size: 10px; padding: 8px 10px; }
   .hint { max-width: 58vw; font-size: 10px; }
-  .move-pad { width: 106px; height: 106px; left: 18px; bottom: 16px; }
-  #move-knob { left: 32px; top: 32px; }
+  .move-pad { width: 124px; height: 124px; left: 16px; bottom: 16px; }
+  #move-knob { left: 37px; top: 37px; }
   .look-label { font-size: 9px; right: 14px; bottom: 25px; }
   .interact { right: 16px; bottom: 67px; }
 }
@@ -85,3 +85,15 @@ button:active { transform: scale(.96); }
   .quest { max-width: calc(100vw - 118px); }
   .look-label { bottom: 124px; }
 }
+
+/* Comfort (anti motion-sickness) aids: a fixed center reference dot and
+   a vignette that deepens only while moving, calming peripheral flow. */
+#center-dot { position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:#fff8e7cc; box-shadow:0 0 0 1.5px #101a1c66, 0 0 6px #0006; pointer-events:none; z-index:3; }
+#comfort-vignette { position:absolute; inset:0; pointer-events:none; z-index:2; opacity:.35; transition:opacity .45s ease; background:radial-gradient(ellipse at center, transparent 52%, #0a1214 115%); }
+body.moving #comfort-vignette { opacity:.62; }
+body.comfort-strong.moving #comfort-vignette { opacity:.85; }
+.turn-button { pointer-events:auto; position:absolute; bottom:16px; width:60px; height:60px; border-radius:50%; border:1px solid #e6d4a4aa; color:#fff2d5; background:#172729cc; font-size:20px; box-shadow:0 3px 14px #0007; touch-action:none; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+#turn-left { left:calc(50% - 68px); }
+#turn-right { left:calc(50% + 8px); }
+.turn-button.active { background:#8b6b35ee; border-color:#f4d99b; }
+@media (max-width:600px){ .turn-button{ width:56px; height:56px; bottom:14px; } #turn-left{ left:calc(50% - 62px);} #turn-right{ left:calc(50% + 6px);} }
