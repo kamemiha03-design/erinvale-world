@@ -5,7 +5,26 @@ import { attachMobileControls } from "./player/controls.js";
 import { createWorldAudio } from "./audio/audio.js";
 import "./style.css";
 
+window.__erinvaleBootStarted=true;
 const canvas=document.querySelector("#renderCanvas");
+// If iOS Safari drops the WebGL context (GPU memory pressure at high
+// resolution), the canvas goes permanently black with no error. Recover
+// by reloading once at the lighter quality preset instead.
+canvas.addEventListener("webglcontextlost",event=>{
+  event.preventDefault();
+  try{
+    if(!sessionStorage.getItem("erinvale-context-reload")){
+      sessionStorage.setItem("erinvale-context-reload","1");
+      localStorage.setItem("erinvale-quality","standard");
+      location.reload();
+      return;
+    }
+  }catch{}
+  const copy=document.querySelector(".loading-copy");
+  if(copy)copy.textContent="画面の描画が止まりました。タブを閉じて開き直してください。";
+  document.querySelector("#loading")?.classList.remove("fade-out");
+});
+canvas.addEventListener("webglcontextrestored",()=>location.reload());
 const loading=document.querySelector("#loading");
 const hud=document.querySelector("#hud");
 const mobileControls=document.querySelector("#mobile-controls");
@@ -81,9 +100,9 @@ async function boot() {
   // Door movement uses the same unlocked Web Audio context as the ambience.
   world.onDoor=(opening)=>audio.playDoor(opening);
   const mapToggle=document.querySelector("#map-toggle"),mapPanel=document.querySelector("#world-map"),mapClose=document.querySelector("#map-close");
-  const setMapOpen=open=>{mapPanel.classList.toggle("hidden",!open);mapToggle.setAttribute("aria-expanded",String(open));mapToggle.setAttribute("aria-label",open?"全体地図を閉じる":"全体地図を開く");};
-  mapToggle.addEventListener("click",()=>setMapOpen(mapPanel.classList.contains("hidden")));
-  mapClose.addEventListener("click",()=>setMapOpen(false));
+  const setMapOpen=open=>{mapPanel?.classList.toggle("hidden",!open);mapToggle?.setAttribute("aria-expanded",String(open));mapToggle?.setAttribute("aria-label",open?"全体地図を閉じる":"全体地図を開く");};
+  mapToggle?.addEventListener("click",()=>setMapOpen(mapPanel?.classList.contains("hidden")));
+  mapClose?.addEventListener("click",()=>setMapOpen(false));
   window.addEventListener("keydown",event=>{if(event.key==="Escape")setMapOpen(false);});
 
   world.onMovement=(moving,position,location)=>{
@@ -182,6 +201,8 @@ async function boot() {
   window.addEventListener("resize",()=>engine.resize(),{passive:true});
   loading.classList.add("fade-out");
   hud.classList.remove("hidden");
+  window.__erinvaleReady=true;
+  clearTimeout(window.__erinvaleWatchdog);
   setTimeout(()=>loading.remove(),900);
 }
 boot().catch(error=>{

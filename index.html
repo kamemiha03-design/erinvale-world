@@ -93,6 +93,24 @@
       </div>
       <div id="desktop-hint" class="desktop-hint hidden">WASD / 矢印キー：移動　マウス：視点　ホイール：拡大縮小　Esc：カーソル表示</div>
     </main>
+    <script>
+      // Boot watchdog: if the module bundle never starts (stale cached
+      // index.html pointing at a deleted hashed asset after a deploy),
+      // the loading screen would sit dark forever. Reload once with a
+      // cache-busting query; if that still fails, say so plainly.
+      window.__erinvaleWatchdog = setTimeout(function () {
+        if (window.__erinvaleReady || window.__erinvaleBootStarted) return;
+        try {
+          if (!sessionStorage.getItem("erinvale-cache-reload")) {
+            sessionStorage.setItem("erinvale-cache-reload", "1");
+            location.replace(location.pathname + "?v=" + Date.now() + location.hash);
+            return;
+          }
+        } catch (e) { /* fall through to the message */ }
+        var copy = document.querySelector(".loading-copy");
+        if (copy) copy.textContent = "読み込みに失敗しました。タブを閉じて開き直してください。";
+      }, 12000);
+    </script>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
