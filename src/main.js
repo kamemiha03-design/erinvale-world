@@ -34,6 +34,16 @@ async function boot() {
   const bootTime=lastScaleCheck;
   if(isTouch) engine.setHardwareScalingLevel(mobileScale);
   const world=await createRoyalCity(engine,canvas);
+  // Shareable viewpoints: ?view=palace starts at the palace forecourt
+  // looking up the grand stair; default is the plaza spawn.
+  const viewPresets={
+    palace:[7,3.4,-74,.10,-.20],
+    guild:[-6,2.4,8,-.55,-.08],
+    fountain:[24,2.6,20,.55,-.05],
+  };
+  const viewName=new URLSearchParams(location.search).get("view");
+  if(viewName&&viewPresets[viewName])world.teleport(...viewPresets[viewName]);
+  window.__erinvale=world;
   const audio=createWorldAudio();
   // Door movement uses the same unlocked Web Audio context as the ambience.
   world.onDoor=(opening)=>audio.playDoor(opening);

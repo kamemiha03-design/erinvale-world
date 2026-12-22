@@ -1256,6 +1256,8 @@ export async function createRoyalCity(engine, canvas) {
     const bannerMat=new StandardMaterial("royal-compass-banner-material",scene);
     bannerMat.diffuseTexture=bannerTex;bannerMat.emissiveColor=new Color3(.10,.12,.22);
     bannerMat.backFaceCulling=false;
+    // Shared with the palace facade dressing further down the file.
+    scene.metadata=scene.metadata||{};scene.metadata.royalBannerMat=bannerMat;
     for(const [x,z] of [[3,15],[23,15],[3,-5],[23,-5]]) {
       cylinder(scene,"compass-banner-pole",[x,3.1,z],.14,6.2,mats.wood,8);
       const banner=MeshBuilder.CreatePlane("royal-compass-banner",{width:1.35,height:3.1,sideOrientation:2},scene);
@@ -1413,20 +1415,104 @@ export async function createRoyalCity(engine, canvas) {
       crown.position.set(x,y+7.6*s,z);crown.material=isleTree;crown.isPickable=false;
       cylinder(scene,"floating-isle-trunk",[x,y+5.2*s,z],.7*s,3.4*s,mats.trunk,7);
     }
-    // Distant castle skyline on the cliff behind the palace: simple towers and
-    // spires whose silhouettes close the view from the plaza, as in the
-    // reference image. They sit beyond the walkable palace, so no collision
-    // or interior space is affected.
-    const skylineStone=silhouetteMat("distant-castle-stone",new Color3(.33,.41,.54));
-    const skylineRoof=silhouetteMat("distant-castle-roof",new Color3(.09,.15,.29));
-    for(const [x,z,r,h] of [[-48,-218,7,78],[-24,-228,5.5,96],[0,-222,8,112],[26,-230,5.5,92],[50,-216,7,74]]) {
+    // Distant castle skyline on the cliff behind the palace. It used to be
+    // five identical cones on cylinders behind one flat wall, which read as
+    // a fence of pencils. Now it is layered like the reference image: a
+    // crenellated curtain wall with gate towers in front, a terraced town
+    // of blue roofs on the slope, arched bridges reaching toward the falls,
+    // and a keep cluster behind -- big central keep, twin towers, smaller
+    // turrets at varied heights. All unlit baked colours (lit PBR blows out
+    // at this distance), but with three stone tones and two roof tones
+    // baked per face so forms keep their modelling, plus warm window
+    // lights. A few dozen boxes/cones; the static batcher merges them.
+    const skylineStone=silhouetteMat("distant-castle-stone",new Color3(.36,.44,.56));
+    const skylineStoneDark=silhouetteMat("distant-castle-stone-dark",new Color3(.26,.33,.45));
+    const skylineStoneLight=silhouetteMat("distant-castle-stone-light",new Color3(.47,.54,.64));
+    const skylineRoof=silhouetteMat("distant-castle-roof",new Color3(.10,.17,.34));
+    const skylineRoofLight=silhouetteMat("distant-castle-roof-light",new Color3(.17,.27,.46));
+    const skylineGold=silhouetteMat("distant-castle-gold",new Color3(.62,.47,.20));
+    const skylineWindow=silhouetteMat("distant-castle-window-light",new Color3(.98,.72,.34));
+    const skylineBanner=silhouetteMat("distant-castle-banner-blue",new Color3(.13,.26,.58));
+    const skyBox=(name,x,y,z,w,h,d,material)=>{
+      const m=box(scene,name,[x,y,z],[w,h,d],material);m.isPickable=false;return m;
+    };
+    const skyTower=(x,z,r,h,roofH,material=skylineStone)=>{
       const tower=MeshBuilder.CreateCylinder("distant-castle-tower",{diameter:r*2,height:h,tessellation:10},scene);
-      tower.position.set(x,h/2,z);tower.material=skylineStone;tower.isPickable=false;
-      const spire=MeshBuilder.CreateCylinder("distant-castle-spire",{diameterTop:0,diameterBottom:r*2.3,height:h*.34,tessellation:10},scene);
-      spire.position.set(x,h+h*.17,z);spire.material=skylineRoof;spire.isPickable=false;
+      tower.position.set(x,h/2,z);tower.material=material;tower.isPickable=false;
+      // Lit face baked as a slimmer, paler half-shell toward the sun side.
+      const lit=MeshBuilder.CreateCylinder("distant-castle-tower-lit-face",{diameter:r*2.02,height:h*.96,tessellation:10,arc:.42},scene);
+      lit.position.set(x,h/2,z);lit.rotation.y=2.55;lit.material=skylineStoneLight;lit.isPickable=false;
+      const collar=MeshBuilder.CreateCylinder("distant-castle-tower-collar",{diameter:r*2.35,height:2.2,tessellation:10},scene);
+      collar.position.set(x,h-1,z);collar.material=skylineStoneDark;collar.isPickable=false;
+      const spire=MeshBuilder.CreateCylinder("distant-castle-spire",{diameterTop:0,diameterBottom:r*2.45,height:roofH,tessellation:10},scene);
+      spire.position.set(x,h+roofH/2,z);spire.material=skylineRoof;spire.isPickable=false;
+      const finial=MeshBuilder.CreateSphere("distant-castle-finial",{diameter:1.15,segments:8},scene);
+      finial.position.set(x,h+roofH+.4,z);finial.material=skylineGold;finial.isPickable=false;
+      // Two or three warm windows down the shaft.
+      for(let i=0;i<3;i++) {
+        const wy=h*(.38+i*.22);
+        if(wy>h-6) continue;
+        skyBox("distant-castle-window",x+((i%2)?-r*.34:r*.30),wy,z+r*.97,1.15,2.1,.18,skylineWindow);
+      }
+    };
+    // Curtain wall in three receding segments, crenellated, with a gate arch.
+    for(const [x,z,w,h] of [[-38,-210,52,40],[38,-210,52,40],[0,-218,64,48]]) {
+      skyBox("distant-castle-wall",x,h/2,z,w,h,6,skylineStoneDark);
+      skyBox("distant-castle-wall-face",x,h/2,z+3.06,w,h*.94,.16,skylineStone);
+      for(let mx=x-w/2+2.4;mx<x+w/2-1;mx+=5.2)
+        skyBox("distant-castle-merlon",mx,h+1.7,z,2.5,3.4,5.4,skylineStone);
     }
-    const skylineWall=box(scene,"distant-castle-wall",[0,26,-224],[112,52,6],skylineStone);
-    skylineWall.isPickable=false;
+    skyBox("distant-castle-gate-shadow",0,13,-214.6,13,26,.3,silhouetteMat("distant-castle-gate-dark",new Color3(.07,.10,.16)));
+    const gateArch=MeshBuilder.CreateTorus("distant-castle-gate-arch",{diameter:14.5,thickness:1.5,tessellation:18},scene);
+    gateArch.position.set(0,25,-214.4);gateArch.rotation.x=Math.PI/2;gateArch.material=skylineStoneLight;gateArch.isPickable=false;
+    // Terraced slope town: little stone houses with blue roofs stepping up
+    // toward the keep, like the rooftops under the reference castle.
+    for(let i=0;i<16;i++) {
+      const side=i%2?1:-1,row=Math.floor(i/8);
+      const hx=side*(17+((i*13)%30)),hz=-196-row*13-((i*7)%5),hy=15+row*13+((i*11)%6);
+      const hw=8+((i*7)%5),hh=8+((i*5)%5);
+      skyBox("distant-castle-slope-house",hx,hy+hh/2,hz,hw,hh,7,i%3?skylineStone:skylineStoneDark);
+      const roof=MeshBuilder.CreateCylinder("distant-castle-slope-roof",{diameterTop:0,diameterBottom:hw*1.18,height:4.6,tessellation:4},scene);
+      roof.position.set(hx,hy+hh+2.3,hz);roof.rotation.y=Math.PI/4;roof.scaling.z=.72;
+      roof.material=i%2?skylineRoof:skylineRoofLight;roof.isPickable=false;
+      skyBox("distant-castle-window",hx,hy+hh*.55,hz+3.6,1.1,1.9,.18,skylineWindow);
+    }
+    // Arched bridges reaching out toward the two waterfalls.
+    for(const side of [-1,1]) {
+      const deck=skyBox("distant-castle-bridge-deck",side*63,44,-202,44,3.2,5,skylineStone);
+      deck.rotation.z=side*-.045;
+      for(const px of [48,63,78]) skyBox("distant-castle-bridge-pier",side*px,21,-202,4.6,42,4.6,skylineStoneDark);
+      for(const px of [55.5,70.5]) {
+        const arch=MeshBuilder.CreateTorus("distant-castle-bridge-arch",{diameter:13,thickness:1.25,tessellation:16},scene);
+        arch.position.set(side*px,36,-202);arch.rotation.x=Math.PI/2;arch.material=skylineStone;arch.isPickable=false;
+      }
+      skyTower(side*84,-204,4.2,58,15,skylineStoneDark);
+    }
+    // Keep cluster: varied towers around a taller central keep.
+    skyTower(-52,-222,6.4,72,24);
+    skyTower(-31,-232,5,92,30,skylineStoneDark);
+    skyTower(31,-232,5,88,29,skylineStoneDark);
+    skyTower(52,-222,6.4,68,23);
+    skyTower(-14,-238,4.2,104,34);
+    skyTower(15,-240,4.6,98,32);
+    // Central keep: stepped stone mass, lit front, blue mansard, gold crest.
+    skyBox("distant-castle-keep",0,57,-234,27,114,16,skylineStone);
+    skyBox("distant-castle-keep-lit-face",-4.5,57,-225.9,17,110,.2,skylineStoneLight);
+    skyBox("distant-castle-keep-shade-face",9.5,57,-225.9,7.5,110,.2,skylineStoneDark);
+    for(const wy of [34,52,70,88]) for(const wx of [-7,0,7])
+      skyBox("distant-castle-window",wx,wy,-225.75,1.5,3,.18,skylineWindow);
+    skyBox("distant-castle-keep-cornice",0,115.5,-234,30,3.4,18,skylineStoneLight);
+    const keepRoof=MeshBuilder.CreateCylinder("distant-castle-keep-roof",{diameterTop:7,diameterBottom:30,height:17,tessellation:4},scene);
+    keepRoof.position.set(0,125.5,-234);keepRoof.rotation.y=Math.PI/4;keepRoof.scaling.z=.62;
+    keepRoof.material=skylineRoof;keepRoof.isPickable=false;
+    skyTower(0,-234,4.8,142,30,skylineStoneLight);
+    // Royal banner and pennants on the keep, matching the town's blue flags.
+    skyBox("distant-castle-keep-banner",0,96,-225.6,5.6,15,.22,skylineBanner);
+    skyBox("distant-castle-keep-banner-crest",0,99,-225.45,2.6,2.6,.16,skylineGold);
+    for(const side of [-1,1]) {
+      const pennant=MeshBuilder.CreatePlane("distant-castle-pennant",{width:7,height:2.4,sideOrientation:2},scene);
+      pennant.position.set(side*3.8,171,-234);pennant.material=skylineBanner;pennant.isPickable=false;
+    }
   }
 
   addBuilding(scene,{x:22,z:-18,w:15,d:10,h:8.5,name:"Royal Market Hall",sign:"MARKET HALL"},{...mats},shadow,colliders,obstacles);
@@ -2080,9 +2166,9 @@ export async function createRoyalCity(engine, canvas) {
   // crenellations, arched windows, buttresses, rooflines and royal banners.
   const royalPalaceStartIndex=scene.meshes.length;
   const cliffMat=texturedMat(scene,"castle-cliff-rock",new Color3(.34,.36,.35),"#555750","#292b28",.98);
-  const castleStone=texturedMat(scene,"castle-cut-limestone",new Color3(.38,.37,.34),"#c9c2b2","#8d8676",.9);
+  const castleStone=texturedMat(scene,"castle-cut-limestone",new Color3(.46,.42,.35),"#c9bda2","#8d7f66",.9);
   const castleShadow=mat(scene,"castle-window-depth",new Color3(.12,.13,.13),.98);
-  const castleRoof=texturedMat(scene,"castle-blue-slate",new Color3(.17,.21,.23),"#454d50","#171d20",.82);
+  const castleRoof=texturedMat(scene,"castle-blue-slate",new Color3(.13,.19,.32),"#3d4c72","#1a2440",.82);
   const castleGold=mat(scene,"castle-aged-gold",new Color3(.72,.52,.23),.34,.68);
   // Split the cliff into shoulders, retaining the broad central approach to the World Tree.
   for(const side of [-1,1]) {
@@ -2331,10 +2417,14 @@ export async function createRoyalCity(engine, canvas) {
 
   // Grand Baroque / German palace exterior: symmetry, monumental pavilions,
   // mansard rooflines, domes, sculpted stonework and a ceremonial staircase.
-  const palaceIvory=mat(scene,"palace-ivory-stone",new Color3(.34,.33,.30),.85);
+  // Royal colours, matched to the town's blue compass banners: warm ivory
+  // stone (dark enough not to blow out to white at plaza distance), deep
+  // royal-blue roofs, bright gilding, and windows lit warm from inside.
+  const palaceIvory=mat(scene,"palace-ivory-stone",new Color3(.52,.47,.38),.85);
   const palaceGold=mat(scene,"palace-bright-gilding",new Color3(.86,.66,.30),.28,.78);
-  const palaceBlue=mat(scene,"palace-mansard-blue",new Color3(.12,.18,.23),.38,.38);
-  const palaceGlass=mat(scene,"palace-tall-window-glass",new Color3(.18,.27,.31),.18,.22);
+  const palaceBlue=mat(scene,"palace-mansard-blue",new Color3(.07,.14,.31),.55,0);
+  const palaceGlass=mat(scene,"palace-tall-window-glass",new Color3(.34,.30,.22),.22,.18);
+  palaceGlass.emissiveColor=new Color3(.30,.16,.045);
   // Split the monumental facade around a real, walk-through central entrance.
   box(scene,"palace-grand-front-pavilion-left",[-8.4,23.5,-72.6],[8.2,29,2.4],palaceIvory);
   box(scene,"palace-grand-front-pavilion-right",[8.4,23.5,-72.6],[8.2,29,2.4],palaceIvory);
@@ -2754,9 +2844,9 @@ export async function createRoyalCity(engine, canvas) {
   // Level threshold between the last tread, the open gate and the lobby.
   box(scene,"palace-entry-landing",[0,8.44,-148.5],[54,.36,70],castleStone);
   // A broad, open first-floor royal lobby: deliberately no exterior facade yet.
-  const openHallLobbyWall=mat(scene,"royal-lobby-limestone",new Color3(.91,.90,.86),.92);
+  const openHallLobbyWall=mat(scene,"royal-lobby-limestone",new Color3(.63,.57,.47),.92);
   const openHallLobbyTrim=mat(scene,"royal-lobby-gilt",new Color3(.78,.57,.25),.32,.72);
-  const openHallLobbyCeiling=mat(scene,"royal-lobby-ceiling",new Color3(.82,.78,.68),.9);
+  const openHallLobbyCeiling=mat(scene,"royal-lobby-ceiling",new Color3(.58,.53,.45),.9);
   const openHallLobbyFloorMat=mat(scene,"royal-lobby-marble",new Color3(.78,.75,.68),.25,.08);
   const openHallLobbyTop=8.62, openHallLobbyHeight=18.0, openHallLobbyMidY=openHallLobbyTop+openHallLobbyHeight/2;
   const openHallLobbyFloor=box(scene,"royal-lobby-marble-floor",[0,8.61,-148.5],[53.6,.12,69.6],openHallLobbyFloorMat);
@@ -2863,7 +2953,7 @@ export async function createRoyalCity(engine, canvas) {
   }
   // A single transverse balcony sits exactly between the outdoor stair and the red-carpet axis.
   // Its centre stays open so visitors can continue straight from the stair to the carpet.
-  const openHallBalconyStone=mat(scene,"royal-entry-cross-balcony-white-stone",new Color3(.94,.93,.89),.34,.10);
+  const openHallBalconyStone=mat(scene,"royal-entry-cross-balcony-white-stone",new Color3(.70,.64,.53),.34,.10);
   const openHallBalconyGreen=mat(scene,"royal-entry-cross-balcony-green",new Color3(.12,.29,.14),.9);
   const openHallBalconyRose=mat(scene,"royal-entry-cross-balcony-rose",new Color3(.78,.18,.28),.82);
   const openHallBalconyCream=mat(scene,"royal-entry-cross-balcony-cream",new Color3(.94,.86,.70),.86);
@@ -3592,7 +3682,7 @@ export async function createRoyalCity(engine, canvas) {
 
   // Rebuild the visible outer palace entrance after removing the old palace shell.
   const royalApproachDoorGold=mat(scene,"royal-approach-door-gold",new Color3(.78,.56,.23),.28,.72);
-  const royalApproachDoorStone=mat(scene,"royal-approach-door-white-stone",new Color3(.89,.85,.76),.38,.12);
+  const royalApproachDoorStone=mat(scene,"royal-approach-door-white-stone",new Color3(.66,.60,.50),.38,.12);
   const royalApproachDoorDark=mat(scene,"royal-approach-door-dark-wood",new Color3(.12,.065,.035),.58,.24);
   const royalApproachDoorGlow=mat(scene,"royal-approach-door-lantern-glow",new Color3(1,.68,.34),.2,0);
   royalApproachDoorGlow.emissiveColor=new Color3(.95,.36,.10);
@@ -3639,6 +3729,237 @@ export async function createRoyalCity(engine, canvas) {
   const royalApproachCrestCore=MeshBuilder.CreateCylinder("royal-approach-door-heraldic-core",{diameter:.95,height:.28,tessellation:8},scene);
   royalApproachCrestCore.position.set(0,18.35,-111.96);royalApproachCrestCore.rotation.x=Math.PI/2;royalApproachCrestCore.material=royalApproachDoorDark;
 
+
+  // ---- Royal palace exterior (rebuilt after the shell reset above) ----
+  // The old palace shell is disposed of further up, leaving the open lobby
+  // hall and its flat ceiling slab as the visible "palace" from the plaza.
+  // This pass builds a proper palace front in front of that hall: rusticated
+  // stone facade with engaged columns and three storeys of arched windows
+  // lit warm, string courses, a gilded entrance arch with compass banners,
+  // cornice urns, pediment with crest, blue mansard roof, ribbed central
+  // dome and corner pavilions -- royal white stone + blue + gold, matching
+  // the town banners. The centre doorway stays open onto the existing
+  // portal, cross-balcony and chandelier hall; side segments get colliders
+  // so visitors cannot walk through the new wall. Repeated parts share
+  // materials for the static batcher.
+  {
+    const facadeStone=mat(scene,"palace-facade-rusticated-stone",new Color3(1.0,.87,.67),.88);
+    facadeStone.albedoTexture=mats.wall.albedoTexture;
+    facadeStone.bumpTexture=mats.wall.albedoTexture;
+    const royalBannerMat=scene.metadata?.royalBannerMat||erinvaleFlagMat;
+    const carpetMat=mat(scene,"palace-stair-carpet",new Color3(.065,.010,.028),.95);
+    const FZ=-113.4; // facade plane; front face at z=-112.8
+    // Main wall: two side masses and a centre lintel above the doorway.
+    for(const side of [-1,1])
+      box(scene,"palace-facade-wall",[side*16,23.3,FZ],[22,29.4,1.2],facadeStone);
+    box(scene,"palace-facade-lintel",[0,28.5,FZ],[10,19,1.2],facadeStone);
+    // Rusticated base course and corner quoins.
+    for(const side of [-1,1]) {
+      box(scene,"palace-facade-base-course",[side*16,9.6,FZ+.15],[22.4,2.0,1.5],palaceIvory);
+      for(let i=0;i<7;i++)
+        box(scene,"palace-facade-quoin",[side*26.9,12+i*4.1,FZ+.12],[1.1,2.0,1.45],i%2?palaceIvory:facadeStone);
+    }
+    // String courses marking each storey, gilt line on top of each ledge.
+    const stringCourse=(x,w,y)=>{
+      box(scene,"palace-facade-string-course",[x,y,FZ+.72],[w,.42,.36],palaceIvory);
+      box(scene,"palace-facade-string-course-gilt",[x,y+.30,FZ+.74],[w,.16,.40],palaceGold);
+    };
+    for(const y of [18.6,28.6]) for(const side of [-1,1]) stringCourse(side*16,22.4,y);
+    stringCourse(0,10.4,28.6);
+    stringCourse(0,55.5,37.6);
+    // Engaged columns between the windows, gilt capitals and bases.
+    for(const side of [-1,1]) for(const px of [6.5,12,17.5,23]) {
+      const x=side*px;
+      cylinder(scene,"palace-facade-column",[x,23.6,FZ+.75],1.15,27.6,palaceIvory,16);
+      cylinder(scene,"palace-facade-column-capital",[x,37.55,FZ+.75],1.65,.7,palaceGold,16);
+      cylinder(scene,"palace-facade-column-base",[x,9.85,FZ+.75],1.6,.7,palaceGold,16);
+    }
+    // Three storeys of tall arched windows, warm glass, gilt mullions.
+    for(const side of [-1,1]) for(const px of [9.25,14.75,20.25,25.4]) {
+      const x=side*px;
+      for(const [wy,wh] of [[14.2,6.2],[23.6,7.2],[33.2,5.6]]) {
+        box(scene,"palace-facade-window-recess",[x,wy,FZ+.66],[2.3,wh+.7,.14],castleShadow);
+        box(scene,"palace-facade-window-glass",[x,wy,FZ+.75],[1.75,wh,.09],palaceGlass);
+        box(scene,"palace-facade-window-mullion",[x,wy,FZ+.83],[.13,wh,.08],palaceGold);
+        box(scene,"palace-facade-window-crossbar",[x,wy+wh*.18,FZ+.83],[1.75,.13,.08],palaceGold);
+        box(scene,"palace-facade-window-sill",[x,wy-wh/2-.42,FZ+.78],[2.65,.3,.42],palaceIvory);
+        const arch=MeshBuilder.CreateTorus("palace-facade-window-arch",{diameter:2.1,thickness:.16,tessellation:16},scene);
+        arch.position.set(x,wy+wh/2+.25,FZ+.80);arch.rotation.x=Math.PI/2;arch.material=palaceGold;arch.isPickable=false;
+      }
+    }
+    // Compass banners hanging over two of the engaged columns.
+    for(const side of [-1,1]) {
+      const rod=cylinder(scene,"palace-facade-banner-rod",[side*12,34.6,FZ+1.55],.13,2.5,palaceGold,10);
+      rod.rotation.z=Math.PI/2;
+      const banner=MeshBuilder.CreatePlane("palace-facade-banner",{width:2.0,height:8.2,sideOrientation:2},scene);
+      banner.position.set(side*12,30.3,FZ+1.55);banner.material=royalBannerMat;banner.isPickable=false;
+    }
+    // Gilded entrance arch, keystone and crest above the portal.
+    for(const [radius,tube,material] of [[5.7,.36,palaceGold],[4.85,.24,palaceIvory]]) {
+      const pts=[];
+      for(let i=0;i<=20;i++) {
+        const a=Math.PI-(i/20)*Math.PI;
+        pts.push(new Vector3(Math.cos(a)*radius,17.2+Math.sin(a)*radius,FZ+1.0));
+      }
+      const arc=MeshBuilder.CreateTube("palace-entrance-arch-arc",{path:pts,radius:tube,tessellation:10},scene);
+      arc.material=material;arc.isPickable=false;
+    }
+    box(scene,"palace-entrance-keystone",[0,23.15,FZ+1.0],[1.0,1.9,.6],palaceGold);
+    const entryCrest=MeshBuilder.CreateCylinder("palace-entrance-crest",{diameter:3.1,height:.24,tessellation:24},scene);
+    entryCrest.position.set(0,26.3,FZ+.85);entryCrest.rotation.x=Math.PI/2;entryCrest.material=palaceGold;entryCrest.isPickable=false;
+    const entryCrestCore=MeshBuilder.CreateCylinder("palace-entrance-crest-core",{diameter:2.2,height:.28,tessellation:24},scene);
+    entryCrestCore.position.set(0,26.3,FZ+.88);entryCrestCore.rotation.x=Math.PI/2;entryCrestCore.material=palaceBlue;entryCrestCore.isPickable=false;
+    // Cornice, attic, pediment with gilt trim and crest, cornice urns.
+    box(scene,"palace-facade-cornice",[0,38.35,FZ+.3],[56.5,.95,2.2],palaceGold);
+    box(scene,"palace-facade-attic",[0,40.6,FZ],[42,3.6,1.6],facadeStone);
+    for(let x=-18;x<=18;x+=6)
+      box(scene,"palace-facade-attic-window",[x,40.6,FZ+.86],[1.6,2.2,.1],palaceGlass);
+    const pediment=MeshBuilder.CreateCylinder("palace-facade-pediment",{diameterTop:0,diameterBottom:21,height:5.6,tessellation:3},scene);
+    pediment.position.set(0,45.1,FZ+.2);pediment.rotation.z=Math.PI;pediment.rotation.y=Math.PI/2;
+    pediment.scaling.set(1,1,.32);pediment.material=facadeStone;pediment.isPickable=false;
+    for(const side of [-1,1]) {
+      const trim=MeshBuilder.CreateTube("palace-pediment-gilt-trim",{
+        path:[new Vector3(side*9.6,42.6,FZ+1.05),new Vector3(0,47.8,FZ+1.05)],radius:.18,tessellation:8},scene);
+      trim.material=palaceGold;trim.isPickable=false;
+    }
+    const pedCrest=MeshBuilder.CreateCylinder("palace-pediment-crest",{diameter:3.0,height:.26,tessellation:24},scene);
+    pedCrest.position.set(0,44.3,FZ+1.0);pedCrest.rotation.x=Math.PI/2;pedCrest.material=palaceGold;pedCrest.isPickable=false;
+    const pedCrestCore=MeshBuilder.CreateCylinder("palace-pediment-crest-core",{diameter:2.1,height:.30,tessellation:24},scene);
+    pedCrestCore.position.set(0,44.3,FZ+1.03);pedCrestCore.rotation.x=Math.PI/2;pedCrestCore.material=palaceBlue;pedCrestCore.isPickable=false;
+    for(const x of [-24,-18,-12,-6,6,12,18,24]) {
+      cylinder(scene,"palace-cornice-urn-foot",[x,39.05,FZ+.3],.62,.5,palaceIvory,12);
+      const urn=MeshBuilder.CreateCylinder("palace-cornice-urn",{diameterTop:.95,diameterBottom:.45,height:1.25,tessellation:12},scene);
+      urn.position.set(x,39.9,FZ+.3);urn.material=palaceGold;urn.isPickable=false;
+      const flame=MeshBuilder.CreateSphere("palace-cornice-urn-flame",{diameter:.55,segments:10},scene);
+      flame.position.set(x,40.85,FZ+.3);flame.scaling.y=1.5;flame.material=mats.lantern;flame.isPickable=false;
+    }
+    // Blue mansard roof sloping back from the cornice, gilt ridge, dormers.
+    const roofSlope=Math.atan2(6.6,13);
+    const mansard=box(scene,"palace-mansard-roof",[0,41.9,-120.2],[56.5,.55,14.8],palaceBlue);
+    mansard.rotation.x=-roofSlope;
+    box(scene,"palace-mansard-ridge",[0,45.35,-126.6],[56.5,.5,.8],palaceGold);
+    for(let x=-24;x<=24;x+=8) {
+      if(x===0) continue;
+      box(scene,"palace-mansard-dormer",[x,41.3,-116.6],[2.3,3.2,1.6],facadeStone);
+      const dormerRoof=MeshBuilder.CreateCylinder("palace-mansard-dormer-roof",{diameterTop:0,diameterBottom:2.9,height:1.7,tessellation:4},scene);
+      dormerRoof.position.set(x,43.7,-116.6);dormerRoof.rotation.y=Math.PI/4;dormerRoof.material=palaceBlue;dormerRoof.isPickable=false;
+      box(scene,"palace-mansard-dormer-window",[x,41.2,-115.75],[1.15,1.9,.1],palaceGlass);
+    }
+    // Central dome behind the pediment: drum with lit windows, blue dome
+    // with gilt ribs and rings, finial with a royal pennant.
+    const drum=cylinder(scene,"palace-dome-drum",[0,44.5,-123],11.5,6,palaceIvory,20);
+    drum.isPickable=false;
+    for(let i=0;i<10;i++) {
+      const a=i*Math.PI/5;
+      if(Math.sin(a)<-.2) continue;
+      box(scene,"palace-dome-drum-window",[Math.cos(a)*5.8,44.6,-123+Math.sin(a)*5.8],[1.1,3.0,.16],palaceGlass);
+    }
+    const dome=MeshBuilder.CreateSphere("palace-central-dome",{diameter:16.5,segments:20},scene);
+    dome.position.set(0,49.5,-123);dome.scaling.y=1.02;dome.material=palaceBlue;dome.isPickable=false;
+    for(const [y,d] of [[47.6,16.2],[50.5,16.4],[53.5,14.2],[56.2,9.6]]) {
+      const ring=MeshBuilder.CreateTorus("palace-dome-gilt-ring",{diameter:d,thickness:.18,tessellation:36},scene);
+      ring.position.set(0,y,-123);ring.material=palaceGold;ring.isPickable=false;
+    }
+    for(let i=0;i<8;i++) {
+      const a=i*Math.PI/4,pts=[];
+      for(let j=0;j<=10;j++) {
+        const phi=(j/10)*Math.PI*.52;
+        pts.push(new Vector3(Math.cos(a)*Math.sin(phi)*8.38,49.5+Math.cos(phi)*8.55,-123+Math.sin(a)*Math.sin(phi)*8.38));
+      }
+      const rib=MeshBuilder.CreateTube("palace-dome-gilt-rib",{path:pts,radius:.14,tessellation:8},scene);
+      rib.material=palaceGold;rib.isPickable=false;
+    }
+    cylinder(scene,"palace-dome-finial",[0,59.2,-123],.28,3.4,palaceGold,10);
+    const domePennant=MeshBuilder.CreatePlane("palace-dome-pennant",{width:3.6,height:1.15,sideOrientation:2},scene);
+    domePennant.position.set(1.85,60.2,-123);domePennant.material=royalBannerMat;domePennant.isPickable=false;
+    // Corner pavilions flanking the facade, on plinths down to the court.
+    for(const side of [-1,1]) {
+      const tx=side*32.5;
+      box(scene,"palace-corner-plinth",[tx,4.3,-117],[12.6,8.6,13],facadeStone);
+      box(scene,"palace-corner-pavilion",[tx,22.5,-117],[11.5,27.5,12],facadeStone);
+      box(scene,"palace-corner-cornice",[tx,36.6,-117],[12.6,.9,13.2],palaceGold);
+      for(const wy of [16,25,32.5]) {
+        box(scene,"palace-corner-window-recess",[tx,wy,-110.94],[2.5,5.6,.14],castleShadow);
+        box(scene,"palace-corner-window-glass",[tx,wy,-110.85],[1.9,4.9,.09],palaceGlass);
+        box(scene,"palace-corner-window-mullion",[tx,wy,-110.77],[.13,4.9,.08],palaceGold);
+        const arch=MeshBuilder.CreateTorus("palace-corner-window-arch",{diameter:2.2,thickness:.16,tessellation:16},scene);
+        arch.position.set(tx,wy+2.65,-110.75);arch.rotation.x=Math.PI/2;arch.material=palaceGold;arch.isPickable=false;
+      }
+      const mansardTop=MeshBuilder.CreateCylinder("palace-corner-mansard",{diameterTop:4.2,diameterBottom:15.5,height:7.5,tessellation:4},scene);
+      mansardTop.position.set(tx,40.8,-117);mansardTop.rotation.y=Math.PI/4;mansardTop.material=palaceBlue;mansardTop.isPickable=false;
+      const cupola=cylinder(scene,"palace-corner-cupola",[tx,46.2,-117],4.6,3.6,palaceIvory,14);
+      cupola.isPickable=false;
+      const cupDome=MeshBuilder.CreateSphere("palace-corner-cupola-dome",{diameter:5.4,segments:14},scene);
+      cupDome.position.set(tx,48.6,-117);cupDome.scaling.y=.9;cupDome.material=palaceBlue;cupDome.isPickable=false;
+      const finial=MeshBuilder.CreateCylinder("palace-corner-finial",{diameterTop:0,diameterBottom:.45,height:3.2,tessellation:10},scene);
+      finial.position.set(tx,52.6,-117);finial.material=palaceGold;finial.isPickable=false;
+      colliders.push({minX:tx-6.3,maxX:tx+6.3,minZ:-123.6,maxZ:-110.4});
+    }
+    // Facade colliders: solid sides, open centre doorway onto the portal.
+    colliders.push(
+      {minX:-27.2,maxX:-4.9,minZ:-114.3,maxZ:-112.5},
+      {minX:4.9,maxX:27.2,minZ:-114.3,maxZ:-112.5},
+    );
+    // Carpet runner with gilt borders down the grand stair, handrails
+    // following the parapet slope.
+    const stairAngle=Math.atan2(8.62,26.2);
+    const carpet=box(scene,"palace-stair-carpet-runner",[0,4.52,-99.1],[4.6,.09,27.7],carpetMat);
+    carpet.rotation.x=stairAngle;
+    for(const side of [-1,1]) {
+      const border=box(scene,"palace-stair-carpet-border",[side*2.42,4.54,-99.1],[.2,.1,27.7],palaceGold);
+      border.rotation.x=stairAngle;
+      const railPts=[];
+      for(let i=0;i<=12;i++) {
+        const t=i/12;
+        railPts.push(new Vector3(side*8.15,1.0+t*8.62,-86-t*26.2));
+      }
+      const rail=MeshBuilder.CreateTube("palace-stair-handrail",{path:railPts,radius:.09,tessellation:8},scene);
+      rail.material=palaceGold;rail.isPickable=false;
+      for(let i=0;i<=4;i++) {
+        const t=i/4;
+        cylinder(scene,"palace-stair-handrail-post",[side*8.15,.55+t*8.62,-86-t*26.2],.11,1.05,palaceGold,8);
+      }
+    }
+    // Guardian statues at the stair foot: plinth, robed figure, spear, shield.
+    for(const side of [-1,1]) {
+      const x=side*10.9,z=-83.6;
+      box(scene,"palace-guardian-plinth",[x,1.0,z],[1.9,2.0,1.9],facadeStone);
+      box(scene,"palace-guardian-plinth-cap",[x,2.12,z],[2.2,.26,2.2],palaceGold);
+      const robe=MeshBuilder.CreateCylinder("palace-guardian-robe",{diameterTop:.95,diameterBottom:1.75,height:3.5,tessellation:14},scene);
+      robe.position.set(x,4.0,z);robe.material=palaceIvory;robe.isPickable=false;
+      const torso=MeshBuilder.CreateSphere("palace-guardian-torso",{diameter:1.25,segments:12},scene);
+      torso.position.set(x,5.95,z);torso.scaling.y=1.25;torso.material=palaceIvory;torso.isPickable=false;
+      const head=MeshBuilder.CreateSphere("palace-guardian-head",{diameter:.62,segments:12},scene);
+      head.position.set(x,7.05,z);head.material=palaceGold;head.isPickable=false;
+      const helm=MeshBuilder.CreateCylinder("palace-guardian-helm",{diameterTop:0,diameterBottom:.72,height:.85,tessellation:12},scene);
+      helm.position.set(x,7.55,z);helm.material=palaceBlue;helm.isPickable=false;
+      cylinder(scene,"palace-guardian-spear",[x+side*.95,4.6,z],.09,7.6,palaceGold,8);
+      const tip=MeshBuilder.CreateCylinder("palace-guardian-spear-tip",{diameterTop:0,diameterBottom:.3,height:.9,tessellation:8},scene);
+      tip.position.set(x+side*.95,8.8,z);tip.material=palaceGold;tip.isPickable=false;
+      const shield=MeshBuilder.CreateCylinder("palace-guardian-shield",{diameter:1.5,height:.16,tessellation:20},scene);
+      shield.position.set(x-side*.72,4.9,z+.42);shield.rotation.x=Math.PI/2;shield.material=palaceBlue;shield.isPickable=false;
+      const shieldBoss=MeshBuilder.CreateSphere("palace-guardian-shield-boss",{diameter:.42,segments:10},scene);
+      shieldBoss.position.set(x-side*.72,4.9,z+.55);shieldBoss.material=palaceGold;shieldBoss.isPickable=false;
+      addObstacle(x,z,1.35);
+    }
+    // Cone topiary in gilt pots and compass banner poles down the forecourt.
+    for(const side of [-1,1]) for(const z of [-97,-82]) {
+      const x=side*11.5;
+      cylinder(scene,"palace-forecourt-topiary-pot",[x,.55,z],1.25,1.1,palaceGold,14);
+      const cone=MeshBuilder.CreateCylinder("palace-forecourt-topiary",{diameterTop:.25,diameterBottom:1.9,height:3.6,tessellation:12},scene);
+      cone.position.set(x,2.9,z);cone.material=courtHedge;cone.isPickable=false;
+      addObstacle(x,z,.95);
+    }
+    for(const side of [-1,1]) for(const z of [-74,-82]) {
+      const x=side*8.8;
+      cylinder(scene,"palace-forecourt-banner-pole",[x,4.0,z],.16,8.0,mats.wood,10);
+      const finial=MeshBuilder.CreateSphere("palace-forecourt-banner-finial",{diameter:.34,segments:10},scene);
+      finial.position.set(x,8.2,z);finial.material=palaceGold;finial.isPickable=false;
+      const banner=MeshBuilder.CreatePlane("palace-forecourt-banner",{width:1.5,height:3.7,sideOrientation:2},scene);
+      banner.position.set(x,5.9,z);banner.material=royalBannerMat;banner.isPickable=false;
+      addObstacle(x,z,.5);
+    }
+  }
 
   // Public Royal Library: a civic landmark reached by a clear, generous path
   // branching left from the palace garden after the iron gate.
@@ -5808,6 +6129,14 @@ export async function createRoyalCity(engine, canvas) {
     onMovement:null,
     onDoor:null,
     turn(dx,dy){yaw+=dx;pitch=Scalar.Clamp(pitch+dy,-1.05,1.05);camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;},
+    // Jump to a viewpoint (used by ?view= presets in main.js and for
+    // screenshot checks). Ground height is then maintained by update().
+    teleport(x,y,z,newYaw=0,newPitch=0){
+      seatedAt=null;
+      camera.position.set(x,y,z);
+      yaw=newYaw;pitch=Scalar.Clamp(newPitch,-1.05,1.05);
+      camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;
+    },
     interact,
     update(dt){
       const input=seatedAt?Vector3.Zero():moveSource();
