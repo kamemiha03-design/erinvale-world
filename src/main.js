@@ -27,12 +27,13 @@ async function boot() {
   // 0.5 = twice CSS pixels, ~0.33 = native on a DPR-3 iPhone. The old
   // 1.5 start therefore rendered BELOW CSS resolution (262x568 on an
   // iPhone 15, upscaled ~4.5x) -- that was the "rough image" complaint.
-  // Quality presets (HUD toggle, saved): high starts at 2x CSS pixels
-  // (786x1704 on iPhone 15) and may sharpen toward native while 30 FPS
-  // holds; standard starts softer for heat/battery. Both keep an
-  // adaptive safety valve that trades pixels away if frames slip.
+  // Quality presets (HUD toggle, saved): high starts at 2.5x CSS pixels
+  // (982x2130 on iPhone 15) and may sharpen to near-native (1156x2506)
+  // while 30 FPS holds; standard starts softer for heat/battery. Both
+  // keep an adaptive safety valve that trades pixels away if frames
+  // slip for more than a brief dip.
   const QUALITY_PRESETS={
-    high:{start:.50,sharpest:.40,softest:.85},
+    high:{start:.40,sharpest:.34,softest:.85},
     standard:{start:.65,sharpest:.55,softest:1.0},
   };
   let quality="high";
@@ -40,6 +41,7 @@ async function boot() {
   let mobileScale=QUALITY_PRESETS[quality].start;
   let lastScaleCheck=performance.now();
   let lastScaleChange=lastScaleCheck;
+  let lowFpsChecks=0;
   const bootTime=lastScaleCheck;
   if(isTouch) engine.setHardwareScalingLevel(mobileScale);
   const world=await createRoyalCity(engine,canvas);
@@ -109,6 +111,7 @@ async function boot() {
     qualityToggle.classList.remove("hidden");
     qualityToggle.addEventListener("click",()=>{
       quality=quality==="high"?"standard":"high";
+      lowFpsChecks=0;
       mobileScale=QUALITY_PRESETS[quality].start;
       engine.setHardwareScalingLevel(mobileScale);
       lastScaleChange=performance.now();
@@ -130,18 +133,29 @@ async function boot() {
 
     // Two-way adaptive resolution. It never removes meshes, polygons,
     // materials, animation, or world detail -- only pixel count changes.
-    // Drop resolution quickly when frames slip; raise it slowly (with a
-    // cooldown after every change) while 30 FPS holds, so the image stays
-    // as sharp as the device can sustain without oscillating.
+    // A brief dip (loading a district, a door opening) must not blur the
+    // image: resolution only drops after low FPS persists across checks,
+    // except for a severe drop, which still reacts at once. It rises
+    // slowly (with a cooldown) while 30 FPS holds.
     if(isTouch && now-bootTime>4000 && now-lastScaleCheck>1500) {
       lastScaleCheck=now;
       const fps=engine.getFps();
       const preset=QUALITY_PRESETS[quality];
       let next=mobileScale;
-      // Larger level = fewer pixels. Drop fast, recover slowly.
-      if(fps<23) next=Math.min(preset.softest,mobileScale+.08);
-      else if(fps<27) next=Math.min(preset.softest,mobileScale+.04);
-      else if(fps>=29.5 && now-lastScaleChange>6000) next=Math.max(preset.sharpest,mobileScale-.03);
+      // Larger level = fewer pixels.
+      if(fps<18) { next=Math.min(preset.softest,mobileScale+.06); lowFpsChecks=0; }
+      else if(fps<25) {
+        // ~3s of sustained low FPS before giving up sharpness.
+        if(++lowFpsChecks>=2) { next=Math.min(preset.softest,mobileScale+.04); lowFpsChecks=0; }
+      }
+      else if(fps<28) {
+        // Mild slip: hold on longer (~4.5s) and step down gently.
+        if(++lowFpsChecks>=3) { next=Math.min(preset.softest,mobileScale+.03); lowFpsChecks=0; }
+      }
+      else {
+        lowFpsChecks=0;
+        if(fps>=29.5 && now-lastScaleChange>6000) next=Math.max(preset.sharpest,mobileScale-.02);
+      }
       if(next!==mobileScale) {
         mobileScale=next;
         engine.setHardwareScalingLevel(mobileScale);
@@ -157,6 +171,7 @@ async function boot() {
       lastMobileFrame=0;
       lastScaleCheck=performance.now();
       lastScaleChange=lastScaleCheck;
+      lowFpsChecks=0;
     }
   });
   window.addEventListener("resize",()=>engine.resize(),{passive:true});

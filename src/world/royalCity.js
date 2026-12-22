@@ -1409,9 +1409,12 @@ export async function createRoyalCity(engine, canvas) {
   // silhouettes. (The old exponential fog plus bright PBR backdrop materials
   // washed the distant castle out to white.) Fog colour sits between the
   // sky horizon and the backdrop stone so distant shapes stay readable.
-  scene.clearColor=new Color4(.66,.76,.88,1);
-  scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=48;scene.fogEnd=430;
-  scene.fogColor=new Color3(.66,.76,.88);
+  scene.clearColor=new Color4(.60,.72,.86,1);
+  // Fog pushed back and deepened slightly: the palace (~100m from spawn)
+  // was already washing pale, which read as blur. Near/midground now stay
+  // clear and only the cliff castle layers into blue haze.
+  scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=72;scene.fogEnd=520;
+  scene.fogColor=new Color3(.60,.72,.86);
   const sky=new HemisphericLight("sky-fill",new Vector3(0,1,0),scene);sky.intensity=.78;sky.diffuse=new Color3(.82,.90,1);sky.groundColor=new Color3(.24,.20,.15);
   const sun=new DirectionalLight("golden-sun",new Vector3(-.45,-1,.3),scene);sun.position=new Vector3(45,70,-20);sun.intensity=2.3;sun.diffuse=new Color3(1,.90,.74);
   const isTouchDevice=matchMedia("(pointer: coarse)").matches||navigator.maxTouchPoints>0;
@@ -1425,8 +1428,8 @@ export async function createRoyalCity(engine, canvas) {
   }
   scene.imageProcessingConfiguration.toneMappingEnabled=true;
   scene.imageProcessingConfiguration.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;
-  scene.imageProcessingConfiguration.exposure=1.04;
-  scene.imageProcessingConfiguration.contrast=1.24;
+  scene.imageProcessingConfiguration.exposure=1.02;
+  scene.imageProcessingConfiguration.contrast=1.28;
   // A gentle vignette pulls focus to the middle distance and deepens the
   // frame edges, like the reference image. It is part of the material
   // image-processing pass, so it costs no extra render target on iPhone.
@@ -6909,9 +6912,12 @@ export async function createRoyalCity(engine, canvas) {
 
     // Camera, collision and interaction.
   const camera=new UniversalCamera("first-person-explorer",new Vector3(0,1.72,27),scene);
-  // Fixed, slightly narrow FOV: peripheral optic flow is a sickness
-  // trigger, and the FOV never changes while moving. No head bob, no roll.
-  camera.minZ=.08;camera.fov=.86;camera.inputs.clear();camera.rotation.y=Math.PI;camera.rotation.z=0;
+  // Slightly narrow default FOV: peripheral optic flow is a sickness
+  // trigger. FOV only changes on the player's explicit pinch/wheel zoom
+  // (setFov below), easing to the target with no overshoot or inertia.
+  // No head bob, no roll.
+  const DEFAULT_FOV=.86,MIN_FOV=.45,MAX_FOV=1.15;
+  camera.minZ=.08;camera.fov=DEFAULT_FOV;camera.inputs.clear();camera.rotation.y=Math.PI;camera.rotation.z=0;
   // A restrained cinematic pass: soft highlight bloom and edge smoothing.
   // Kept deliberately light so Safari on recent iPhones can sustain the frame rate.
 
@@ -6927,7 +6933,7 @@ export async function createRoyalCity(engine, canvas) {
     cinematic.bloomKernel=64;
     cinematic.imageProcessingEnabled=false;
   }
-  let yaw=0,pitch=0,targetYaw=0,targetPitch=0,moveSource=()=>Vector3.Zero();
+  let yaw=0,pitch=0,targetYaw=0,targetPitch=0,targetFov=DEFAULT_FOV,moveSource=()=>Vector3.Zero();
   // Comfort (anti motion-sickness) defaults: slower walk, limited pitch.
   let comfortStrong=true,pitchLimit=.55,maxSpeed=3.2;
   const velocity=new Vector3();
@@ -7412,13 +7418,19 @@ export async function createRoyalCity(engine, canvas) {
     // with no overshoot and no inertia, so the view stops when the
     // finger stops.
     turn(dx,dy){targetYaw+=dx;targetPitch=Scalar.Clamp(targetPitch+dy,-pitchLimit,pitchLimit);},
+    // Pinch/wheel zoom: smaller FOV = magnified. Range is bounded for
+    // comfort (0.45 telephoto-ish to 1.15 wide); update() eases the
+    // camera FOV to this target and stops there.
+    setFov(fov){targetFov=Scalar.Clamp(fov,MIN_FOV,MAX_FOV);},
+    zoomFov(multiplier){targetFov=Scalar.Clamp(targetFov*multiplier,MIN_FOV,MAX_FOV);},
+    resetFov(){targetFov=DEFAULT_FOV;},
     setComfort(strong){
       comfortStrong=!!strong;
       pitchLimit=comfortStrong?.55:.85;
       maxSpeed=comfortStrong?3.2:4.2;
       targetPitch=Scalar.Clamp(targetPitch,-pitchLimit,pitchLimit);
     },
-    getPose(){return {x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,targetYaw,targetPitch,speed:Math.hypot(velocity.x,velocity.z),fov:camera.fov,roll:camera.rotation.z};},
+    getPose(){return {x:camera.position.x,y:camera.position.y,z:camera.position.z,yaw,pitch,targetYaw,targetPitch,speed:Math.hypot(velocity.x,velocity.z),fov:camera.fov,targetFov,roll:camera.rotation.z};},
     // Jump to a viewpoint (used by ?view= presets in main.js and for
     // screenshot checks). Ground height is then maintained by update().
     teleport(x,y,z,newYaw=0,newPitch=0){
@@ -7427,6 +7439,7 @@ export async function createRoyalCity(engine, canvas) {
       if(Math.abs(x)<27&&z<-113&&z>-183)palaceUpperLevel=y>14;
       camera.position.set(x,y,z);
       yaw=targetYaw=newYaw;pitch=targetPitch=Scalar.Clamp(newPitch,-pitchLimit,pitchLimit);
+      targetFov=DEFAULT_FOV;camera.fov=DEFAULT_FOV;
       velocity.set(0,0,0);
       camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;
     },
@@ -7442,6 +7455,11 @@ export async function createRoyalCity(engine, canvas) {
       const turnK=1-Math.exp(-step*(comfortStrong?11:15));
       yaw+=(targetYaw-yaw)*turnK;
       pitch+=(targetPitch-pitch)*turnK;
+      // Zoom eases a touch slower than turning under comfort-strong, so
+      // a pinch feels like a gentle lean-in, never a lurch.
+      const fovK=1-Math.exp(-step*(comfortStrong?9:13));
+      camera.fov+=(targetFov-camera.fov)*fovK;
+      if(Math.abs(targetFov-camera.fov)<.0005)camera.fov=targetFov;
       const forward=camera.getDirection(new Vector3(0,0,1));
       forward.y=0;
       if(forward.lengthSquared()>0.0001) forward.normalize();

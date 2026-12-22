@@ -8,6 +8,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector.js";
 // - The stick has a dead zone and a gentle response curve so small tilts
 //   creep and full tilt walks, instead of lurching at full speed.
 // - Hold-to-turn buttons give a drag-free way to change facing.
+// - Two-finger pinch zooms the field of view like a photo app: spread
+//   to magnify, pinch in to widen. It only acts while both fingers are
+//   down, and the remaining finger never jumps into a look-drag.
 export function attachMobileControls(world, audio) {
   const pad=document.querySelector("#move-pad");
   const knob=document.querySelector("#move-knob");
@@ -18,6 +21,7 @@ export function attachMobileControls(world, audio) {
   const comfortToggle=document.querySelector("#comfort-toggle");
   const turnLeft=document.querySelector("#turn-left");
   const turnRight=document.querySelector("#turn-right");
+  const fovReset=document.querySelector("#fov-reset");
   const hint=document.querySelector("#hint");
   const state={x:0,y:0,pointer:null,lookPointer:null,lastX:0,lastY:0,keys:new Set(),autoWalk:false,turnDir:0,comfortStrong:true};
   try{state.comfortStrong=localStorage.getItem("erinvale-comfort")!=="weak";}catch{}
@@ -34,7 +38,7 @@ export function attachMobileControls(world, audio) {
     state.autoWalk=enabled;
     walkToggle?.classList.toggle("active",enabled);
     if(walkToggle)walkToggle.textContent=enabled?"止まる ■":"前へ歩く ▶";
-    hint.textContent=enabled?"前進中 —「止まる」で停止。◀ ▶で向きを変えられます":"左下スティックで移動／画面をなでて向きを変える";
+    hint.textContent=enabled?"前進中 —「止まる」で停止。◀ ▶で向き、2本指で拡大縮小":"左下スティックで移動／なでて向き／2本指で拡大縮小";
   };
   const release=()=>{
     state.x=0;state.y=0;state.pointer=null;
@@ -69,18 +73,49 @@ export function attachMobileControls(world, audio) {
   pad.addEventListener("pointercancel",release);
   pad.addEventListener("lostpointercapture",release);
 
+  // Canvas pointers are tracked in a map so one finger looks around and
+  // two fingers pinch-zoom, without the two gestures fighting. The
+  // stick and buttons live on separate elements, so they never enter
+  // this map and keep working during a pinch.
+  const canvasPointers=new Map();
+  let pinch=null; // {startDistance, startFov} while two fingers are down
+  const pointerDistance=()=>{
+    const [a,b]=[...canvasPointers.values()];
+    return Math.hypot(a.x-b.x,a.y-b.y);
+  };
   canvas.addEventListener("pointerdown",event=>{
     audio.unlock();
     if(event.pointerType==="touch"||event.pointerType==="pen"){
-      state.lookPointer=event.pointerId;
-      state.lastX=event.clientX;
-      state.lastY=event.clientY;
+      event.preventDefault();
+      canvasPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
       try{canvas.setPointerCapture(event.pointerId);}catch{}
+      if(canvasPointers.size===2){
+        // Second finger down: stop looking, start pinching from the
+        // current target FOV so there is no jump.
+        state.lookPointer=null;
+        pinch={startDistance:Math.max(1,pointerDistance()),startFov:world.getPose().targetFov};
+      }else if(canvasPointers.size===1){
+        state.lookPointer=event.pointerId;
+        state.lastX=event.clientX;
+        state.lastY=event.clientY;
+      }
+      // A third finger is ignored until fingers lift.
     }else if(event.pointerType==="mouse"){
       canvas.requestPointerLock?.();
     }
   });
   canvas.addEventListener("pointermove",event=>{
+    const tracked=canvasPointers.get(event.pointerId);
+    if(tracked){tracked.x=event.clientX;tracked.y=event.clientY;}
+    if(pinch&&canvasPointers.size>=2){
+      // Spread fingers (distance grows) -> FOV shrinks -> magnified,
+      // exactly like zooming a photo. World clamps the FOV range and
+      // eases toward the target; nothing moves after fingers lift
+      // beyond settling onto that target.
+      const distance=Math.max(1,pointerDistance());
+      world.setFov(pinch.startFov*pinch.startDistance/distance);
+      return;
+    }
     if(event.pointerId!==state.lookPointer)return;
     const dx=event.clientX-state.lastX,dy=event.clientY-state.lastY;
     state.lastX=event.clientX;state.lastY=event.clientY;
@@ -91,10 +126,25 @@ export function attachMobileControls(world, audio) {
     world.turn(dx*yawSens,dy*pitchSens);
   });
   const endLook=event=>{
+    canvasPointers.delete(event.pointerId);
+    if(canvasPointers.size<2)pinch=null;
     if(event.pointerId===state.lookPointer)state.lookPointer=null;
+    // If one pinch finger remains, it deliberately does NOT become a
+    // look-drag (that would jerk the view); lift and touch again.
   };
   canvas.addEventListener("pointerup",endLook);
   canvas.addEventListener("pointercancel",endLook);
+  canvas.addEventListener("lostpointercapture",endLook);
+  // Desktop: mouse wheel zooms the same way (scroll up = magnify).
+  canvas.addEventListener("wheel",event=>{
+    event.preventDefault();
+    world.zoomFov(Math.exp(event.deltaY*.001));
+  },{passive:false});
+  fovReset?.addEventListener("click",()=>{
+    audio.unlock();
+    world.resetFov();
+    hint.textContent="視野を標準に戻しました";
+  });
   document.addEventListener("mousemove",event=>{
     if(document.pointerLockElement===canvas)world.turn(event.movementX*.0032,event.movementY*.0018);
   });
@@ -111,6 +161,7 @@ export function attachMobileControls(world, audio) {
   window.addEventListener("keyup",event=>state.keys.delete(event.key.toLowerCase()));
   window.addEventListener("blur",()=>{
     state.keys.clear();release();setWalk(false);state.turnDir=0;
+    canvasPointers.clear();pinch=null;state.lookPointer=null;
   });
   interact.addEventListener("click",()=>{audio.unlock();world.interact();});
   bgmToggle?.addEventListener("click",()=>{

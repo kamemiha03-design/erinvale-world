@@ -24,7 +24,7 @@
       </section>
       <div id="hud" class="hud hidden">
         <div class="location"><span class="location-dot"></span><span id="location-name">王都エリンヴェイル</span></div>
-        <div class="hint" id="hint">左下スティックで移動／画面をなでて向きを変える</div>
+        <div class="hint" id="hint">左下スティックで移動／なでて向き／2本指で拡大縮小</div>
         <div class="quest" id="quest-objective">✦ 街の記憶めぐり — 冒険者ギルドで依頼を受ける</div>
         <button id="comfort-toggle" class="bgm-toggle" type="button" aria-pressed="true">酔い対策 強</button>
         <button id="bgm-toggle" class="bgm-toggle" type="button" aria-pressed="true">♫ BGM ON</button>
@@ -32,6 +32,7 @@
 
       <button id="map-toggle" class="map-toggle" type="button" aria-expanded="false" aria-controls="world-map">地図 <span>⌖</span></button>
       <button id="quality-toggle" class="quality-toggle hidden" type="button" aria-pressed="true">画質 高</button>
+      <button id="fov-reset" class="fov-reset" type="button">視野リセット</button>
       <section id="world-map" class="world-map hidden" aria-label="エリンヴェイルの地図">
         <div class="map-heading"><div><span class="map-eyebrow">WORLD GUIDE</span><h2>エリンヴェイル案内図</h2></div><button id="map-close" class="map-close" type="button" aria-label="地図を閉じる">×</button></div>
         <div class="map-scroll"><svg class="map-art" viewBox="0 0 360 470" role="img" aria-label="街の施設と現在位置を示す地図">
@@ -58,13 +59,13 @@
       </section>
       <div id="mobile-controls" class="mobile-controls hidden">
         <div id="move-pad" class="move-pad" aria-label="移動スティック"><div id="move-knob"></div></div>
-        <div class="look-label">スティック：移動・なでる／◀ ▶：向き</div>
+        <div class="look-label">スティック：移動・なでる／2本指：拡大縮小</div>
         <button id="turn-left" class="turn-button" type="button" aria-label="左を向く">◀</button>
         <button id="turn-right" class="turn-button" type="button" aria-label="右を向く">▶</button>
         <button id="walk-toggle" class="walk-toggle" type="button">前へ歩く ▶</button>
         <button id="interact" class="interact" type="button">調べる</button>
       </div>
-      <div id="desktop-hint" class="desktop-hint hidden">WASD / 矢印キー：移動　マウス：視点　Esc：カーソル表示</div>
+      <div id="desktop-hint" class="desktop-hint hidden">WASD / 矢印キー：移動　マウス：視点　ホイール：拡大縮小　Esc：カーソル表示</div>
     </main>
     <script type="module" src="./src/main.js"></script>
   </body>
