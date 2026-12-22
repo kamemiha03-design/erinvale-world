@@ -82,6 +82,7 @@ async function boot() {
     "guild-inside":[-23,2.3,-11.2,0,.05],
     tavern:[-27.6,2.1,9.6,.62,.05],
     library:[-41.5,2.8,-81.5,-Math.PI/2,.04],
+    "library-entrance":[-29.5,2.7,-84,-Math.PI/2,-.07],
     bakery:[-51,2.1,23.2,0,.03],
     apothecary:[38,2.1,-33.6,0,.03],
     bath:[30,2.4,47.5,0,.05],

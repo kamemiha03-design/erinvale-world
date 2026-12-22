@@ -1614,14 +1614,16 @@ export async function createRoyalCity(engine, canvas) {
   // silhouettes. (The old exponential fog plus bright PBR backdrop materials
   // washed the distant castle out to white.) Fog colour sits between the
   // sky horizon and the backdrop stone so distant shapes stay readable.
-  scene.clearColor=new Color4(.60,.72,.86,1);
+  scene.clearColor=new Color4(.68,.80,.94,1);
   // Fog pushed back and deepened slightly: the palace (~100m from spawn)
   // was already washing pale, which read as blur. Near/midground now stay
-  // clear and only the cliff castle layers into blue haze.
+  // clear and only the cliff castle layers into blue haze. The fog colour
+  // tracks the brighter sky horizon so the haze reads as clear daylight
+  // air rather than grey, without washing the distant castle to white.
   scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=72;scene.fogEnd=520;
-  scene.fogColor=new Color3(.60,.72,.86);
-  const sky=new HemisphericLight("sky-fill",new Vector3(0,1,0),scene);sky.intensity=.78;sky.diffuse=new Color3(.82,.90,1);sky.groundColor=new Color3(.24,.20,.15);
-  const sun=new DirectionalLight("golden-sun",new Vector3(-.45,-1,.3),scene);sun.position=new Vector3(45,70,-20);sun.intensity=2.3;sun.diffuse=new Color3(1,.90,.74);
+  scene.fogColor=new Color3(.68,.80,.94);
+  const sky=new HemisphericLight("sky-fill",new Vector3(0,1,0),scene);sky.intensity=.90;sky.diffuse=new Color3(.86,.93,1);sky.groundColor=new Color3(.30,.26,.19);
+  const sun=new DirectionalLight("golden-sun",new Vector3(-.45,-1,.3),scene);sun.position=new Vector3(45,70,-20);sun.intensity=2.35;sun.diffuse=new Color3(1,.93,.80);
   const isTouchDevice=matchMedia("(pointer: coarse)").matches||navigator.maxTouchPoints>0;
   // iPhone Safari has repeatedly exhausted its GPU process during scene startup.
   // Keep all world geometry, materials, textures and lighting intact, but omit the
@@ -1633,13 +1635,13 @@ export async function createRoyalCity(engine, canvas) {
   }
   scene.imageProcessingConfiguration.toneMappingEnabled=true;
   scene.imageProcessingConfiguration.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;
-  scene.imageProcessingConfiguration.exposure=1.02;
-  scene.imageProcessingConfiguration.contrast=1.28;
+  scene.imageProcessingConfiguration.exposure=1.06;
+  scene.imageProcessingConfiguration.contrast=1.22;
   // A gentle vignette pulls focus to the middle distance and deepens the
   // frame edges, like the reference image. It is part of the material
   // image-processing pass, so it costs no extra render target on iPhone.
   scene.imageProcessingConfiguration.vignetteEnabled=true;
-  scene.imageProcessingConfiguration.vignetteWeight=.55;
+  scene.imageProcessingConfiguration.vignetteWeight=.42;
   scene.imageProcessingConfiguration.vignetteColor=new Color4(.05,.07,.10,0);
 
   const mats={
@@ -1814,9 +1816,13 @@ export async function createRoyalCity(engine, canvas) {
     const skyTex=new DynamicTexture("erinvale-sky-gradient",{width:512,height:256},scene,false);
     const skyCtx=skyTex.getContext();
     const grad=skyCtx.createLinearGradient(0,0,0,256);
-    grad.addColorStop(0,"#1e5cc2");grad.addColorStop(.34,"#4a8dde");
-    grad.addColorStop(.62,"#93bde9");grad.addColorStop(.82,"#cfdfec");
-    grad.addColorStop(.92,"#e9eedd");grad.addColorStop(1,"#d8dfd2");
+    // Brighter, clearer blue like the reference image: a vivid azure
+    // zenith easing to a pale, almost white horizon. The horizon stays
+    // a touch deeper than pure white so the cliff castle and Yggdrasil
+    // keep their silhouettes instead of dissolving into glare.
+    grad.addColorStop(0,"#2e72d4");grad.addColorStop(.34,"#5ea3e9");
+    grad.addColorStop(.62,"#a9cff3");grad.addColorStop(.82,"#d9ecf8");
+    grad.addColorStop(.92,"#f0f3e0");grad.addColorStop(1,"#e3ebd8");
     skyCtx.fillStyle=grad;skyCtx.fillRect(0,0,512,256);
     const sunGlow=skyCtx.createRadialGradient(317,52,4,317,52,180);
     sunGlow.addColorStop(0,"rgba(255,250,230,.95)");
@@ -1835,19 +1841,19 @@ export async function createRoyalCity(engine, canvas) {
     // Shaded undersides first, then lit tops: flat white ellipses read as
     // stickers, a blue-grey belly gives the cloud volume against the sky.
     for(const [cx,cy,r] of [[70,78,30],[112,84,36],[156,82,34],[196,76,26]]) {
-      cloudCtx.fillStyle="rgba(148,174,206,.24)";
+      cloudCtx.fillStyle="rgba(172,198,228,.20)";
       cloudCtx.beginPath();cloudCtx.arc(cx,cy,r,0,Math.PI*2);cloudCtx.fill();
     }
     for(const [cx,cy,r] of [[62,66,26],[96,52,34],[134,44,38],[170,54,32],[202,66,24],[116,66,30],[152,68,28]]) {
-      cloudCtx.fillStyle="rgba(255,255,255,.55)";
+      cloudCtx.fillStyle="rgba(255,255,255,.74)";
       cloudCtx.beginPath();cloudCtx.arc(cx,cy,r,0,Math.PI*2);cloudCtx.fill();
     }
     cloudTex.update();cloudTex.hasAlpha=true;
     const cloudMat=new StandardMaterial("erinvale-cloud-material",scene);
-    cloudMat.diffuseTexture=cloudTex;cloudMat.emissiveColor=new Color3(.62,.65,.70);
+    cloudMat.diffuseTexture=cloudTex;cloudMat.emissiveColor=new Color3(.78,.81,.86);
     cloudMat.disableLighting=true;cloudMat.fogEnabled=false;cloudMat.backFaceCulling=false;cloudMat.useAlphaFromDiffuseTexture=true;
-    cloudMat.alpha=.5;cloudMat.disableDepthWrite=true;
-    for(const [x,y,z,w] of [[-190,168,-300,105],[80,186,-340,130],[240,156,-250,92],[-290,146,-150,84],[180,176,230,110],[-240,162,210,96],[-150,206,-370,130],[310,188,-70,104]]) {
+    cloudMat.alpha=.62;cloudMat.disableDepthWrite=true;
+    for(const [x,y,z,w] of [[-190,168,-300,105],[80,186,-340,130],[240,156,-250,92],[-290,146,-150,84],[180,176,230,110],[-240,162,210,96],[-150,206,-370,130],[310,188,-70,104],[-60,196,-320,88],[150,214,-300,96],[-320,190,-260,110],[40,228,-390,120]]) {
       const cloud=MeshBuilder.CreatePlane("erinvale-cloud",{width:w,height:w*.27},scene);
       cloud.position.set(x,y,z);cloud.material=cloudMat;cloud.isPickable=false;
       cloud.billboardMode=Mesh.BILLBOARDMODE_ALL;
@@ -5222,6 +5228,232 @@ export async function createRoyalCity(engine, canvas) {
   // One restrained sign sits above the arch; no extra doorway layers overlap the doors.
   box(scene,"public-library-sign-board",[-40.82,8.0,-84],[.22,.72,4.8],libraryWood);
   box(scene,"public-library-sign-inlay",[-40.96,8.0,-84],[.08,.48,4.4],libraryGold);
+  // ---- Entrance portico: the east facade used to be a plain wall with a
+  // door, so the library read as any stone house from the garden path.
+  // A columned porch with a pediment, owl-and-book emblem, lettered sign,
+  // stone steps, lanterns, planters and benches now marks it as the
+  // library from down the approach. Everything is named public-library-*
+  // so the static batcher below merges it by material; the central
+  // doorway corridor (z -86..-82) stays completely clear.
+  {
+    // Stone steps up to the foundation, flanked by low cheek walls.
+    for(let i=0;i<3;i++)
+      box(scene,"public-library-entrance-step",[-36.65-i*.95,.13+i*.26,-84],[1.0,.26+i*.52,7.6],i===2?libraryTrim:libraryStone);
+    for(const side of [-1,1]) {
+      box(scene,"public-library-entrance-cheek-wall",[-37.7,.55,-84+side*4.05],[3.4,1.1,.45],libraryStone);
+      box(scene,"public-library-entrance-cheek-cap",[-37.7,1.18,-84+side*4.05],[3.55,.16,.6],libraryGold);
+      // Sloped handrail following the steps.
+      const rail=box(scene,"public-library-entrance-handrail",[-37.7,1.72,-84+side*4.05],[3.3,.09,.12],libraryGold);
+      rail.rotation.z=-.16;
+      for(const rx of [-39.1,-37.7,-36.3])
+        cylinder(scene,"public-library-entrance-rail-post",[rx,1.35,-84+side*4.05],.09,.85,libraryGold,8);
+    }
+    // Burgundy runner from the top step to the threshold.
+    box(scene,"public-library-entrance-runner",[-39.0,.86,-84],[1.7,.05,3.1],libraryBookMats[0]);
+    // Four columns carrying the entablature.
+    for(const cz of [-89.5,-86.5,-81.5,-78.5]) {
+      box(scene,"public-library-entrance-column-plinth",[-37.8,1.12,cz],[.95,.5,.95],libraryTrim);
+      cylinder(scene,"public-library-entrance-column",[-37.8,4.42,cz],.62,6.1,libraryTrim,14);
+      cylinder(scene,"public-library-entrance-column-collar",[-37.8,2.05,cz],.74,.22,libraryGold,14);
+      box(scene,"public-library-entrance-column-capital",[-37.8,7.62,cz],[.95,.34,.95],libraryGold);
+      addObstacle(-37.8,cz,.55);
+    }
+    // Entablature beam with gilt bands; the lettered sign sits on its face.
+    box(scene,"public-library-entrance-entablature",[-38.25,8.02,-84],[2.7,.62,13.2],libraryTrim);
+    box(scene,"public-library-entrance-entablature-band",[-38.25,7.66,-84],[2.78,.14,13.3],libraryGold);
+    box(scene,"public-library-entrance-cornice",[-38.25,8.42,-84],[2.95,.2,13.7],libraryStone);
+    // Triangular pediment (custom prism, 8 triangles) above the beam.
+    const pediment=new Mesh("public-library-entrance-pediment",scene);
+    const pedimentData=new VertexData();
+    pedimentData.positions=[
+      -36.9,8.5,-90.6, -36.9,8.5,-77.4, -36.9,10.25,-84,
+      -39.6,8.5,-90.6, -39.6,8.5,-77.4, -39.6,10.25,-84];
+    pedimentData.indices=[0,1,2, 4,3,5, 0,2,5, 0,5,3, 2,1,4, 2,4,5, 0,3,4, 0,4,1];
+    pedimentData.uvs=new Array(12).fill(0);
+    VertexData.ComputeNormals(pedimentData.positions,pedimentData.indices,pedimentData.normals=[]);
+    pedimentData.applyToMesh(pediment);
+    pediment.material=libraryStone;pediment.isPickable=false;
+    for(const side of [-1,1]) {
+      const slope=box(scene,"public-library-entrance-pediment-trim",[-36.82,9.42,-84+side*3.32],[.16,.2,7.15],libraryGold);
+      slope.rotation.x=side*.262;
+      const finial=MeshBuilder.CreateSphere("public-library-entrance-pediment-finial",{diameter:.42,segments:10},scene);
+      finial.position.set(-38.25,8.85,-84+side*6.55);finial.material=libraryGold;finial.isPickable=false;
+    }
+    const apexFinial=MeshBuilder.CreateSphere("public-library-entrance-apex-finial",{diameter:.5,segments:10},scene);
+    apexFinial.position.set(-38.25,10.5,-84);apexFinial.material=libraryGold;apexFinial.isPickable=false;
+    // Owl-and-open-book emblem painted on the pediment face.
+    const emblemTex=new DynamicTexture("public-library-entrance-emblem",{width:256,height:256},scene,false);
+    const emblemCtx=emblemTex.getContext();
+    emblemCtx.clearRect(0,0,256,256);
+    emblemCtx.strokeStyle="#c9a45e";emblemCtx.lineWidth=7;
+    emblemCtx.beginPath();emblemCtx.arc(128,128,112,0,Math.PI*2);emblemCtx.stroke();
+    emblemCtx.fillStyle="#1d3a5f";
+    emblemCtx.beginPath();emblemCtx.arc(128,128,104,0,Math.PI*2);emblemCtx.fill();
+    // Open book.
+    emblemCtx.fillStyle="#f2e7cd";
+    emblemCtx.beginPath();
+    emblemCtx.moveTo(128,168);emblemCtx.quadraticCurveTo(88,146,52,156);emblemCtx.lineTo(52,204);
+    emblemCtx.quadraticCurveTo(88,194,128,214);emblemCtx.quadraticCurveTo(168,194,204,204);
+    emblemCtx.lineTo(204,156);emblemCtx.quadraticCurveTo(168,146,128,168);emblemCtx.closePath();emblemCtx.fill();
+    emblemCtx.strokeStyle="#8a6a34";emblemCtx.lineWidth=4;
+    emblemCtx.beginPath();emblemCtx.moveTo(128,168);emblemCtx.lineTo(128,214);emblemCtx.stroke();
+    for(const side of [-1,1]) for(let i=0;i<3;i++) {
+      emblemCtx.beginPath();
+      emblemCtx.moveTo(128+side*14,176+i*12);
+      emblemCtx.quadraticCurveTo(128+side*46,164+i*12,128+side*66,170+i*12);
+      emblemCtx.stroke();
+    }
+    // Owl perched above the book.
+    emblemCtx.fillStyle="#7a5a34";
+    emblemCtx.beginPath();emblemCtx.ellipse(128,102,34,40,0,0,Math.PI*2);emblemCtx.fill();
+    emblemCtx.fillStyle="#a8824e";
+    emblemCtx.beginPath();emblemCtx.ellipse(128,116,22,27,0,0,Math.PI*2);emblemCtx.fill();
+    for(const side of [-1,1]) {
+      emblemCtx.fillStyle="#7a5a34";
+      emblemCtx.beginPath();
+      emblemCtx.moveTo(128+side*30,74);emblemCtx.lineTo(128+side*14,48);emblemCtx.lineTo(128+side*6,76);
+      emblemCtx.closePath();emblemCtx.fill();
+      emblemCtx.fillStyle="#f6ead0";
+      emblemCtx.beginPath();emblemCtx.arc(128+side*15,92,13,0,Math.PI*2);emblemCtx.fill();
+      emblemCtx.fillStyle="#241a10";
+      emblemCtx.beginPath();emblemCtx.arc(128+side*15,92,6.5,0,Math.PI*2);emblemCtx.fill();
+      emblemCtx.fillStyle="#ffffff";
+      emblemCtx.beginPath();emblemCtx.arc(128+side*13,89,2.4,0,Math.PI*2);emblemCtx.fill();
+    }
+    emblemCtx.fillStyle="#d9a441";
+    emblemCtx.beginPath();emblemCtx.moveTo(121,104);emblemCtx.lineTo(135,104);emblemCtx.lineTo(128,114);emblemCtx.closePath();emblemCtx.fill();
+    emblemTex.update();emblemTex.hasAlpha=true;
+    const emblemMat=new StandardMaterial("public-library-entrance-emblem-material",scene);
+    emblemMat.diffuseTexture=emblemTex;emblemMat.emissiveColor=new Color3(.32,.30,.28);
+    emblemMat.useAlphaFromDiffuseTexture=true;emblemMat.backFaceCulling=false;
+    const emblem=MeshBuilder.CreatePlane("public-library-entrance-emblem-sign-face",{width:2.35,height:2.35,sideOrientation:2},scene);
+    emblem.position.set(-36.84,9.18,-84);emblem.rotation.y=Math.PI/2;
+    emblem.material=emblemMat;emblem.isPickable=false;
+    // Lettered sign across the entablature face.
+    const signTex=new DynamicTexture("public-library-entrance-sign",{width:1024,height:128},scene,false);
+    const signCtx=signTex.getContext();
+    signCtx.fillStyle="#1d3a5f";signCtx.fillRect(0,0,1024,128);
+    signCtx.strokeStyle="#c9a45e";signCtx.lineWidth=6;signCtx.strokeRect(8,8,1008,112);
+    signCtx.fillStyle="#f2d894";signCtx.textAlign="center";signCtx.textBaseline="middle";
+    signCtx.font="bold 58px Georgia, 'Hiragino Mincho ProN', serif";
+    signCtx.fillText("王立図書館  ·  PUBLIC ROYAL LIBRARY",512,66);
+    signTex.update();
+    const entranceSignMat=new StandardMaterial("public-library-entrance-sign-material",scene);
+    entranceSignMat.diffuseTexture=signTex;entranceSignMat.emissiveColor=new Color3(.30,.28,.24);
+    entranceSignMat.backFaceCulling=false;
+    const entranceSign=MeshBuilder.CreatePlane("public-library-entrance-lettered-sign-face",{width:8.6,height:1.02,sideOrientation:2},scene);
+    entranceSign.position.set(-36.86,8.02,-84);entranceSign.rotation.y=Math.PI/2;
+    entranceSign.material=entranceSignMat;entranceSign.isPickable=false;
+    // Arched stone surround over the double door.
+    for(let i=0;i<=10;i++) {
+      const a=Math.PI-i*Math.PI/10;
+      const voussoir=box(scene,"public-library-entrance-door-arch",[-39.82,4.35+Math.sin(a)*2.75,-84+Math.cos(a)*2.75],[.34,.72,.62],i%2?libraryTrim:libraryGold);
+      voussoir.rotation.x=a-Math.PI/2;
+    }
+    for(const side of [-1,1]) {
+      box(scene,"public-library-entrance-door-pilaster",[-39.85,3.1,-84+side*2.85],[.4,5.6,.55],libraryTrim);
+      box(scene,"public-library-entrance-door-pilaster-cap",[-39.85,6.05,-84+side*2.85],[.5,.3,.75],libraryGold);
+      box(scene,"public-library-entrance-door-pilaster-base",[-39.85,.55,-84+side*2.85],[.5,.9,.75],libraryGold);
+    }
+    // Heraldic banners hanging between the outer columns.
+    for(const [bz,bannerMat] of [[-88,libraryBookMats[2]],[-80,libraryBookMats[0]]]) {
+      cylinder(scene,"public-library-entrance-banner-rod",[-37.55,7.28,bz],.07,1.5,libraryGold,8).rotation.x=Math.PI/2;
+      const banner=MeshBuilder.CreatePlane("public-library-entrance-banner",{width:1.15,height:2.5,sideOrientation:2},scene);
+      banner.position.set(-37.55,5.95,bz);banner.rotation.y=Math.PI/2;
+      banner.material=bannerMat;banner.isPickable=false;
+      box(scene,"public-library-entrance-banner-book-sigil",[-37.48,6.35,bz],[.05,.5,.62],libraryGold);
+    }
+    // Lantern posts flanking the steps.
+    for(const side of [-1,1]) {
+      const lz=-84+side*6.3;
+      cylinder(scene,"public-library-entrance-lantern-post",[-35.9,1.65,lz],.14,3.3,libraryWood,10);
+      box(scene,"public-library-entrance-lantern-base",[-35.9,.28,lz],[.55,.56,.55],libraryStone);
+      box(scene,"public-library-entrance-lantern-frame",[-35.9,3.62,lz],[.52,.72,.52],libraryGold);
+      box(scene,"public-library-entrance-lantern-glow",[-35.9,3.62,lz],[.38,.56,.38],mats.lantern);
+      const cap=MeshBuilder.CreateCylinder("public-library-entrance-lantern-cap",{diameterTop:.12,diameterBottom:.78,height:.42,tessellation:4},scene);
+      cap.position.set(-35.9,4.18,lz);cap.rotation.y=Math.PI/4;cap.material=libraryRoof;cap.isPickable=false;
+      addObstacle(-35.9,lz,.42);
+    }
+    // Owl statues on plinths guarding the steps.
+    for(const side of [-1,1]) {
+      const oz=-84+side*5.15;
+      box(scene,"public-library-entrance-owl-plinth",[-35.7,.62,oz],[.85,1.24,.85],libraryTrim);
+      box(scene,"public-library-entrance-owl-plinth-cap",[-35.7,1.32,oz],[1.0,.16,1.0],libraryGold);
+      const body=MeshBuilder.CreateSphere("public-library-entrance-owl-body",{diameter:.78,segments:12},scene);
+      body.position.set(-35.7,1.95,oz);body.scaling.set(.92,1.18,.88);body.material=libraryStone;body.isPickable=false;
+      const head=MeshBuilder.CreateSphere("public-library-entrance-owl-head",{diameter:.56,segments:12},scene);
+      head.position.set(-35.7,2.62,oz);head.material=libraryStone;head.isPickable=false;
+      for(const earSide of [-1,1]) {
+        const ear=MeshBuilder.CreateCylinder("public-library-entrance-owl-ear",{diameterTop:.02,diameterBottom:.16,height:.3,tessellation:6},scene);
+        ear.position.set(-35.7,2.95,oz+earSide*.2);ear.rotation.x=earSide*.35;ear.material=libraryStone;ear.isPickable=false;
+        const eye=MeshBuilder.CreateSphere("public-library-entrance-owl-eye",{diameter:.11,segments:8},scene);
+        eye.position.set(-35.44,2.66,oz+earSide*.14);eye.material=libraryGold;eye.isPickable=false;
+      }
+      const beak=MeshBuilder.CreateCylinder("public-library-entrance-owl-beak",{diameterTop:.02,diameterBottom:.13,height:.2,tessellation:6},scene);
+      beak.position.set(-35.4,2.52,oz);beak.rotation.z=-Math.PI/2;beak.material=libraryGold;beak.isPickable=false;
+      addObstacle(-35.7,oz,.58);
+    }
+    // Flower planters and benches along the approach.
+    for(const side of [-1,1]) {
+      const pz=-84+side*8.6;
+      box(scene,"public-library-entrance-planter",[-37.6,.42,pz],[1.7,.84,3.6],libraryTrim);
+      box(scene,"public-library-entrance-planter-soil",[-37.6,.88,pz],[1.5,.1,3.4],libraryWood);
+      for(let i=0;i<3;i++) {
+        const shrub=MeshBuilder.CreateSphere("public-library-entrance-planter-shrub",{diameter:1.05,segments:8},scene);
+        shrub.position.set(-37.6,1.28,pz-1.15+i*1.15);shrub.scaling.set(1,.72,1);
+        shrub.material=mats.leaves;shrub.isPickable=false;
+        for(let f=0;f<4;f++) {
+          const bloom=MeshBuilder.CreateSphere("public-library-entrance-planter-flower",{diameter:.17,segments:6},scene);
+          bloom.position.set(-37.6+Math.sin(f*2.4+i)*.42,1.62,pz-1.15+i*1.15+Math.cos(f*2.4+i)*.42);
+          bloom.material=f%2?mats.flowers:libraryBookMats[3];bloom.isPickable=false;
+        }
+      }
+      addObstacle(-37.6,pz-1.1,.85);addObstacle(-37.6,pz+1.1,.85);
+      const bz=-84+side*7.4;
+      box(scene,"public-library-entrance-bench-seat",[-34.3,.62,bz],[.72,.14,2.5],libraryWood);
+      box(scene,"public-library-entrance-bench-back",[-33.92,1.12,bz],[.13,.78,2.5],libraryWood);
+      box(scene,"public-library-entrance-bench-back-rail",[-33.92,1.54,bz],[.16,.12,2.55],libraryGold);
+      for(const lz of [-1.05,1.05]) {
+        box(scene,"public-library-entrance-bench-leg",[-34.3,.28,bz+lz],[.6,.56,.14],libraryStone);
+        box(scene,"public-library-entrance-bench-arm",[-34.3,.95,bz+lz],[.72,.09,.14],libraryGold);
+      }
+      addObstacle(-34.3,bz,.85);
+    }
+    // Notice board beside the path: opening hours and a reading-room note.
+    {
+      const boardTex=new DynamicTexture("public-library-entrance-notice",{width:384,height:512},scene,false);
+      const boardCtx=boardTex.getContext();
+      boardCtx.fillStyle="#2c2118";boardCtx.fillRect(0,0,384,512);
+      boardCtx.strokeStyle="#c9a45e";boardCtx.lineWidth=8;boardCtx.strokeRect(10,10,364,492);
+      boardCtx.fillStyle="#f2d894";boardCtx.textAlign="center";
+      boardCtx.font="bold 54px Georgia, 'Hiragino Mincho ProN', serif";
+      boardCtx.fillText("お知らせ",192,84);
+      boardCtx.fillStyle="#efe3c8";boardCtx.font="34px Georgia, 'Hiragino Mincho ProN', serif";
+      boardCtx.fillText("開館  朝の鐘 〜 夕の鐘",192,168);
+      boardCtx.fillText("閲覧は自由です",192,232);
+      boardCtx.fillText("本は大切に",192,296);
+      boardCtx.fillText("フクロウ像に",192,384);
+      boardCtx.fillText("触ると知恵が授かる…かも",192,438);
+      boardTex.update();
+      const boardMat=new StandardMaterial("public-library-entrance-notice-material",scene);
+      boardMat.diffuseTexture=boardTex;boardMat.emissiveColor=new Color3(.28,.26,.22);
+      boardMat.backFaceCulling=false;
+      for(const side of [-1,1])
+        cylinder(scene,"public-library-entrance-notice-post",[-33.4,.95,-77.6+side*.62],.11,1.9,libraryWood,8);
+      const board=box(scene,"public-library-entrance-notice-board",[-33.4,1.85,-77.6],[.12,1.9,1.55],libraryWood);
+      board.rotation.y=-.35;
+      const face=MeshBuilder.CreatePlane("public-library-entrance-notice-sign-face",{width:1.4,height:1.75,sideOrientation:2},scene);
+      face.position.set(-33.32,1.85,-77.6);face.rotation.y=Math.PI/2-.35;
+      face.material=boardMat;face.isPickable=false;
+      addObstacle(-33.4,-77.6,.55);
+    }
+    // Ivy softening the facade corners beside the portico.
+    for(const side of [-1,1]) for(let i=0;i<7;i++) {
+      const ivy=MeshBuilder.CreateSphere("public-library-entrance-ivy",{diameter:.95-i*.07,segments:7},scene);
+      ivy.position.set(-39.9,.9+i*.95,-84+side*(6.9+Math.sin(i*2.1)*.35));
+      ivy.scaling.set(.22,1,1.05);ivy.material=i%2?mats.green:mats.leaves;ivy.isPickable=false;
+    }
+  }
   // Interior: two-storey reading hall, gallery-like upper shelving, and warm reading tables.
   // The exterior masonry is the actual interior wall. Avoid a second solid
   // backdrop behind it so daylight can pass through the newly opened windows.
@@ -5717,7 +5949,7 @@ export async function createRoyalCity(engine, canvas) {
     }
   }
   const treeCloudMat=new StandardMaterial("world-tree-cloud-bank",scene);
-  treeCloudMat.diffuseColor=new Color3(.96,.97,.99);treeCloudMat.emissiveColor=new Color3(.5,.54,.6);
+  treeCloudMat.diffuseColor=new Color3(.98,.99,1);treeCloudMat.emissiveColor=new Color3(.62,.66,.72);
   treeCloudMat.disableLighting=true;treeCloudMat.alpha=.34;treeCloudMat.disableDepthWrite=true;
   for(let i=0;i<10;i++){
     const a=i*Math.PI*2/10;
@@ -7928,6 +8160,7 @@ export async function createRoyalCity(engine, canvas) {
     if(x>34&&z>-3&&z<35)return "酒場通り — The Lantern Quarter";
     if(x>11&&x<49&&z>35&&z<86)return "帝国浴場 — THERMAE · HAMMAM";
     if(x<-39&&x>-66&&z>-98&&z<-68)return "王立図書館 — PUBLIC ROYAL LIBRARY";
+    if(x>=-39&&x<-28&&z>-94&&z<-74)return "王立図書館 — 入り口";
     if(z<-113&&Math.abs(x)<27){
       if(palaceUpperLevel){
         if(Math.abs(x)<13)return z<-140.5?"王宮 — 大広間バルコニー":"王宮 — エントランスホール（2階回廊）";
@@ -8056,6 +8289,7 @@ export async function createRoyalCity(engine, canvas) {
     const x=camera.position.x,z=camera.position.z;
     let message="石畳の広場。遠くに王城と世界樹が見える。";
     if(x<-39&&x>-66&&z>-98&&z<-68)message="王立図書館。王族だけでなく、エリンヴェイルのすべての国民に開かれた公共図書館。自由に本を読んだり調べものをしたりできる。";
+    else if(x>=-39&&x<-28&&z>-94&&z<-74)message="王立図書館の入り口。列柱と破風、フクロウと開いた本の紋章が目印。階段脇のフクロウ像とお知らせ掲示板、ベンチと花壇がある。";
     else if(Math.hypot(x+21,z-6)<13)message="銅鹿亭。旅人たちが集う酒場。扉を通って中も見てみよう。";
     else if(Math.hypot(x+21,z+16)<13)message="冒険者ギルド。掲示板には依頼書が並んでいる。";
     else if(Math.hypot(x-13,z-5)<16)message="石造りの大噴水広場。水音を聞きながら、街の人々がベンチで語らう憩いの場所。";

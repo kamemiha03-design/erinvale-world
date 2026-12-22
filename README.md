@@ -42,7 +42,9 @@ npm run build
 - 王都の市場、酒場通り、ベルベット・ローズ（深紅と金の1階サロン、シャンデリア、ピアノとハープ、
   赤絨毯の階段、2階ローズ／ガーネット・スイート、色違いドレスの
   名前付きお姉さん6人。「調べる」で挨拶してくれる）
-- 帝国浴場（THERMAE · HAMMAM）、王立図書館（2階ギャラリー・読書席）
+- 帝国浴場（THERMAE · HAMMAM）、王立図書館（列柱と破風の玄関ポーチ、
+  フクロウと開いた本の紋章、石段・ランタン・花壇・ベンチ・お知らせ掲示板、
+  2階ギャラリー・読書席）
 - 王宮（温かい石造りファサード・列柱・3層のアーチ窓・青いマンサード屋根と
   金の装飾・中央ドーム・角塔、大階段の絨毯と守護像、薔薇庭園）。内部は
   平面図どおり部屋分け: エントランスホール（左右対称の双子階段と2階回廊）
@@ -70,7 +72,7 @@ npm run build
 理想イメージは「冒険者ギルド前から噴水広場を望む構図」。
 
 - 蔦の絡む石造りの建物、コンパス紋の吊り看板、市場屋台・樽・ランタン・花
-- 濡れて光る石畳と水たまり、木漏れ日、青空と白い雲
+- 濡れて光る石畳と水たまり、木漏れ日、明るく澄んだ青空と白い雲
 - 像のある噴水、青地に金のコンパス紋の旗
 - 背景に崖上の壮大な城、滝、空高く浮く神聖な大樹ユグドラシル、浮島
 - HUDは左上に場所名とクエスト目的、右上に地図
@@ -78,7 +80,7 @@ npm run build
 - 視点プリセット: `?view=palace` で王宮前庭から開始（他に `guild` / `fountain`、
   室内の `palace-entrance` / `palace-hall` / `palace-throne` /
   `palace-dining` / `palace-ballroom` / `palace-gallery` / `palace-prince` /
-  `palace-princess` / `guild-inside` / `tavern` / `library` / `bakery` /
+  `palace-princess` / `guild-inside` / `tavern` / `library` / `library-entrance` / `bakery` /
   `apothecary` / `bath` / `velvet` / `velvet-suite` / `velvet-gallery`、近景の `velvet-face`（ヴェロニカの顔）/ `people` / `horse` / `yggdrasil`）
 
 iPhoneブラウザのリアルタイム3Dでは写実画そのままにはならないため、
