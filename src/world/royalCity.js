@@ -52,7 +52,10 @@ function mat(scene, name, color, roughness = 0.82, metallic = 0) {
 }
 
 function noiseTexture(scene, name, base, accent, size = 256) {
-  const tex = new DynamicTexture(name, { width: size, height: size }, scene, false);
+  // Mipmaps on: without them these grain maps shimmer and look rough at
+  // glancing angles / distance, which reads as low image quality.
+  const tex = new DynamicTexture(name, { width: size, height: size }, scene, true);
+  tex.anisotropicFilteringLevel = 8;
   const ctx = tex.getContext();
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, size, size);
@@ -1464,7 +1467,7 @@ export async function createRoyalCity(engine, canvas) {
     tex.update();
     tex.wrapU=Texture.WRAP_ADDRESSMODE;tex.wrapV=Texture.WRAP_ADDRESSMODE;
     tex.uScale=repeat;tex.vScale=repeat;
-    tex.anisotropicFilteringLevel=8;
+    tex.anisotropicFilteringLevel=16;
     return tex;
   }
   const stoneDraw=(ctx,rand)=>{
@@ -1495,6 +1498,7 @@ export async function createRoyalCity(engine, canvas) {
   mats.wall.bumpTexture=mats.wall.albedoTexture;
   mats.wall.bumpTexture.level=.35;
   const woodDraw=(ctx,rand)=>{
+    ctx.save();ctx.scale(ctx.canvas.width/512,ctx.canvas.height/512);
     ctx.fillStyle="#5d4128";ctx.fillRect(0,0,512,512);
     for(let plank=0;plank<6;plank++) {
       const x=plank*86,tone=0.85+rand()*0.3;
@@ -1510,8 +1514,9 @@ export async function createRoyalCity(engine, canvas) {
         ctx.stroke();
       }
     }
+    ctx.restore();
   };
-  mats.wood.albedoTexture=canvasTexture("procedural-wood",woodDraw,2.2);
+  mats.wood.albedoTexture=canvasTexture("procedural-wood",woodDraw,2.2,1024);
   mats.roof.albedoTexture=noiseTexture(scene,"slate-roof-grain","#39445a","#232c3d",256);
 
   // Cobblestone plaza with a repeating hand-laid pattern.

@@ -16,19 +16,28 @@ async function boot() {
   const engine=new Engine(canvas,true,{
     preserveDrawingBuffer:false,
     stencil:false,
-    // MSAA costs extra GPU memory on iPhone; retain it on desktop only.
-    antialias:!isTouch,
+    // MSAA on the default framebuffer. (The antialias argument above wins
+    // over this option in Babylon, so this only documents the intent.)
+    antialias:true,
     powerPreference:"high-performance",
     adaptToDeviceRatio:true,
   });
-  // Mobile resolution: the scene was lightened by ~76% (triangles) in the
-  // previous pass, so spend that headroom on pixels. Start sharper than the
-  // old 2.0 preset and adapt in both directions (see the render loop):
-  // raise resolution while the frame rate holds, drop it fast when it does
-  // not. The floor/ceiling keep a safety valve for heat and GPU memory.
-  const MOBILE_SCALE_MIN=1.2;   // sharpest (closest to native device pixels)
-  const MOBILE_SCALE_MAX=3.4;   // softest emergency setting
-  let mobileScale=1.5;
+  // Mobile resolution. Babylon renders at canvas CSS size DIVIDED by the
+  // hardware scaling level, so SMALLER is sharper: 1.0 = CSS pixels,
+  // 0.5 = twice CSS pixels, ~0.33 = native on a DPR-3 iPhone. The old
+  // 1.5 start therefore rendered BELOW CSS resolution (262x568 on an
+  // iPhone 15, upscaled ~4.5x) -- that was the "rough image" complaint.
+  // Quality presets (HUD toggle, saved): high starts at 2x CSS pixels
+  // (786x1704 on iPhone 15) and may sharpen toward native while 30 FPS
+  // holds; standard starts softer for heat/battery. Both keep an
+  // adaptive safety valve that trades pixels away if frames slip.
+  const QUALITY_PRESETS={
+    high:{start:.50,sharpest:.40,softest:.85},
+    standard:{start:.65,sharpest:.55,softest:1.0},
+  };
+  let quality="high";
+  try{if(localStorage.getItem("erinvale-quality")==="standard")quality="standard";}catch{}
+  let mobileScale=QUALITY_PRESETS[quality].start;
   let lastScaleCheck=performance.now();
   let lastScaleChange=lastScaleCheck;
   const bootTime=lastScaleCheck;
@@ -87,6 +96,27 @@ async function boot() {
   if(isTouch)mobileControls.classList.remove("hidden");
   else desktopHint.classList.remove("hidden");
 
+  // Image-quality toggle (touch only; desktop already renders at native
+  // device pixels). Switching resets the adaptive scaler to the preset's
+  // starting level so the change is visible immediately.
+  const qualityToggle=document.querySelector("#quality-toggle");
+  if(qualityToggle&&isTouch){
+    const applyQualityLabel=()=>{
+      qualityToggle.textContent=quality==="high"?"画質 高":"画質 標準";
+      qualityToggle.setAttribute("aria-pressed",String(quality==="high"));
+    };
+    applyQualityLabel();
+    qualityToggle.classList.remove("hidden");
+    qualityToggle.addEventListener("click",()=>{
+      quality=quality==="high"?"standard":"high";
+      mobileScale=QUALITY_PRESETS[quality].start;
+      engine.setHardwareScalingLevel(mobileScale);
+      lastScaleChange=performance.now();
+      try{localStorage.setItem("erinvale-quality",quality);}catch{}
+      applyQualityLabel();
+    });
+  }
+
   // Cap mobile rendering at 30 FPS: smoother than the old 16 FPS cap while
   // still bounding sustained GPU heat. Resolution (below) is the first
   // thing traded away when a device cannot hold the frame rate.
@@ -106,10 +136,12 @@ async function boot() {
     if(isTouch && now-bootTime>4000 && now-lastScaleCheck>1500) {
       lastScaleCheck=now;
       const fps=engine.getFps();
+      const preset=QUALITY_PRESETS[quality];
       let next=mobileScale;
-      if(fps<23) next=Math.min(MOBILE_SCALE_MAX,mobileScale+.25);
-      else if(fps<27) next=Math.min(MOBILE_SCALE_MAX,mobileScale+.12);
-      else if(fps>=29.5 && now-lastScaleChange>6000) next=Math.max(MOBILE_SCALE_MIN,mobileScale-.12);
+      // Larger level = fewer pixels. Drop fast, recover slowly.
+      if(fps<23) next=Math.min(preset.softest,mobileScale+.08);
+      else if(fps<27) next=Math.min(preset.softest,mobileScale+.04);
+      else if(fps>=29.5 && now-lastScaleChange>6000) next=Math.max(preset.sharpest,mobileScale-.03);
       if(next!==mobileScale) {
         mobileScale=next;
         engine.setHardwareScalingLevel(mobileScale);
