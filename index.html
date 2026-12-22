@@ -30,7 +30,33 @@
         <button id="bgm-toggle" class="bgm-toggle" type="button" aria-pressed="true">♫ BGM ON</button>
       </div>
 
-      <button id="map-toggle" class="map-toggle" type="button" aria-expanded="false" aria-controls="world-map">地図 <span>⌖</span></button>
+      <!-- Circular minimap: north is always up (the map never rotates, so it
+           cannot add to motion sickness). It reuses the world map's marker
+           coordinates and player-position formula; tapping it opens the
+           full guide map below. -->
+      <button id="map-toggle" class="minimap" type="button" aria-expanded="false" aria-controls="world-map" aria-label="全体地図を開く">
+        <svg viewBox="-55 0 470 470" aria-hidden="true" focusable="false">
+          <defs><clipPath id="minimap-clip"><circle cx="180" cy="235" r="228"/></clipPath></defs>
+          <g clip-path="url(#minimap-clip)">
+            <rect x="-55" y="0" width="470" height="470" fill="#e4d8bd"/>
+            <path d="M10 100 C70 84 110 110 150 128 S250 150 350 112" fill="none" stroke="#b9c7a4" stroke-width="26" opacity=".72"/>
+            <path d="M8 230 C58 215 80 242 112 255 S200 265 245 245 S318 220 352 204" fill="none" stroke="#7eafae" stroke-width="12" opacity=".75"/>
+            <path d="M180 82 L180 126 L145 155 L145 190 L180 218 L180 298 M145 155 L70 196 L45 235 M180 128 L246 155 L286 180 M160 300 L160 350 L180 385 M201 128 Q216 84 228 31" fill="none" stroke="#b69b70" stroke-width="9" stroke-linecap="round"/>
+            <path d="M180 82 L180 126 L145 155 L145 190 L180 218 L180 298 M145 155 L70 196 L45 235 M180 128 L246 155 L286 180 M160 300 L160 350 L180 385" fill="none" stroke="#f7eedb" stroke-width="3.5" stroke-linecap="round"/>
+            <g stroke="#fff8e7" stroke-width="4">
+              <circle cx="228" cy="31" r="13" fill="#287b82"/>
+              <circle cx="145" cy="130" r="11" fill="#b88a43"/>
+              <circle cx="145" cy="166" r="11" fill="#b88a43"/>
+              <circle cx="225" cy="172" r="11" fill="#b88a43"/>
+              <circle cx="201" cy="128" r="11" fill="#b88a43"/>
+              <circle cx="180" cy="334" r="13" fill="#9d7543"/>
+            </g>
+            <circle id="minimap-player" cx="180" cy="91" r="14" fill="#d94b3e" stroke="#fff" stroke-width="5"/>
+          </g>
+          <circle cx="180" cy="235" r="222" fill="none" stroke="#c8ad79" stroke-width="3" opacity=".8"/>
+        </svg>
+        <span class="minimap-label">地図</span>
+      </button>
       <button id="quality-toggle" class="quality-toggle hidden" type="button" aria-pressed="true">画質 高</button>
       <button id="fov-reset" class="fov-reset" type="button">視野リセット</button>
       <section id="world-map" class="world-map hidden" aria-label="エリンヴェイルの地図">

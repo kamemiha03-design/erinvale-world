@@ -55,11 +55,15 @@ button:active { transform: scale(.96); }
 }
 .walk-toggle.active { background:#8b6b35ee; border-color:#f4d99b; }
 
-/* World map */
-.map-toggle{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 66px);right:14px;z-index:8;border:1px solid #d8c18d;border-radius:4px;color:#f8edda;background:#172729ed;padding:10px 15px;font:600 12px "Noto Sans JP",sans-serif;letter-spacing:.08em;box-shadow:0 3px 14px #0007;touch-action:manipulation}
-.map-toggle span{color:#e4c17b;margin-left:5px;font-size:15px}
-.quality-toggle{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 114px);right:14px;z-index:8;border:1px solid #d7c39a88;border-radius:3px;padding:8px 11px;color:#f4e4c5;background:#101a1cdd;font:600 11px "Noto Sans JP",sans-serif;letter-spacing:.06em;backdrop-filter:blur(8px);touch-action:manipulation}
-@media(max-width:600px){.quality-toggle{top:calc(env(safe-area-inset-top) + 110px);right:12px}}
+/* World map + circular minimap (north fixed up; tap opens the full map).
+   White stone / blue / gold to match the royal city. The quality and
+   field-of-view buttons stack below it so nothing overlaps. */
+.minimap{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 66px);right:14px;z-index:8;width:112px;height:112px;padding:0;border:2px solid #d8c18d;border-radius:50%;background:#e4d8bd;box-shadow:0 0 0 3px #172729cc,0 6px 18px #0008;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+.minimap svg{display:block;width:100%;height:100%;border-radius:50%}
+.minimap::after{content:"N";position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:19px;height:19px;line-height:17px;border:1px solid #d8c18d;border-radius:50%;background:#1d3a5f;color:#f4d99b;font:700 11px "Cinzel",serif;text-align:center;box-shadow:0 2px 8px #0008}
+.minimap-label{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);padding:2px 9px;border:1px solid #d8c18d;border-radius:999px;background:#172729ed;color:#f8edda;font:600 10px "Noto Sans JP",sans-serif;letter-spacing:.14em;white-space:nowrap;box-shadow:0 2px 8px #0008}
+.quality-toggle{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 194px);right:14px;z-index:8;border:1px solid #d7c39a88;border-radius:3px;padding:8px 11px;color:#f4e4c5;background:#101a1cdd;font:600 11px "Noto Sans JP",sans-serif;letter-spacing:.06em;backdrop-filter:blur(8px);touch-action:manipulation}
+@media(max-width:600px){.minimap{top:calc(env(safe-area-inset-top) + 62px);right:12px;width:104px;height:104px}.quality-toggle{top:calc(env(safe-area-inset-top) + 182px);right:12px}}
 .world-map{position:absolute;z-index:9;top:calc(env(safe-area-inset-top) + 112px);right:12px;width:min(92vw,390px);max-width:calc(100vw - 24px);max-height:min(74vh,650px);padding:14px 14px 12px;border:1px solid #c8ad79;border-radius:8px;color:#443d30;background:linear-gradient(145deg,#f1e6ce,#d9c8a6);box-shadow:0 12px 36px #0009;pointer-events:auto}
 .map-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .map-eyebrow{font:600 9px "Cinzel",serif;letter-spacing:.22em;color:#88744d}
@@ -73,7 +77,7 @@ button:active { transform: scale(.96); }
 .map-you,.map-bath,.map-place{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:3px}
 .map-you{background:#d94b3e}.map-bath{background:#287b82}.map-place{background:#b88a43}
 .map-footnote{margin:6px 2px 0;font-size:10px;line-height:1.5;color:#6b5b42}
-@media(max-width:600px){.map-toggle{top:calc(env(safe-area-inset-top) + 62px);right:12px;padding:9px 13px}.world-map{top:calc(env(safe-area-inset-top) + 108px);right:8px;width:calc(100vw - 16px);max-height:72vh}.map-scroll{max-height:calc(72vh - 145px)}}
+@media(max-width:600px){.world-map{top:calc(env(safe-area-inset-top) + 108px);right:8px;width:calc(100vw - 16px);max-height:72vh}.map-scroll{max-height:calc(72vh - 145px)}}
 
 /* Quest objective, under the location plate */
 .quest { position: absolute; top: calc(100% + 6px); left: 16px; max-width: min(78vw, 520px); color: #ffe9bb; font-size: 12px; line-height: 1.55; letter-spacing: .04em; padding: 7px 11px; border: 1px solid #d7c39a44; border-radius: 3px; background: #101a1c99; backdrop-filter: blur(6px); text-shadow: 0 1px 4px #000; }
@@ -84,7 +88,7 @@ button:active { transform: scale(.96); }
   .hud { align-items: flex-start; gap: 8px; }
   .location { max-width: 34vw; }
   .hint { position: fixed; left: 12px; right: 12px; bottom: 196px; max-width: none; text-align: left; }
-  .quest { max-width: calc(100vw - 118px); }
+  .quest { max-width: calc(100vw - 134px); }
   .look-label { bottom: 124px; }
 }
 
@@ -100,7 +104,7 @@ body.comfort-strong.moving #comfort-vignette { opacity:.85; }
 .turn-button.active { background:#8b6b35ee; border-color:#f4d99b; }
 @media (max-width:600px){ .turn-button{ width:56px; height:56px; bottom:14px; } #turn-left{ left:calc(50% - 62px);} #turn-right{ left:calc(50% + 6px);} }
 
-/* Field-of-view reset, stacked under the quality toggle. */
-.fov-reset{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 158px);right:14px;z-index:8;border:1px solid #d7c39a88;border-radius:3px;padding:8px 11px;color:#f4e4c5;background:#101a1cdd;font:600 11px "Noto Sans JP",sans-serif;letter-spacing:.06em;backdrop-filter:blur(8px);touch-action:manipulation}
-@media(max-width:600px){.fov-reset{top:calc(env(safe-area-inset-top) + 154px);right:12px}}
-@media(pointer:fine){.fov-reset{top:calc(env(safe-area-inset-top) + 114px)}}
+/* Field-of-view reset, stacked under the minimap / quality toggle. */
+.fov-reset{pointer-events:auto;position:absolute;top:calc(env(safe-area-inset-top) + 238px);right:14px;z-index:8;border:1px solid #d7c39a88;border-radius:3px;padding:8px 11px;color:#f4e4c5;background:#101a1cdd;font:600 11px "Noto Sans JP",sans-serif;letter-spacing:.06em;backdrop-filter:blur(8px);touch-action:manipulation}
+@media(max-width:600px){.fov-reset{top:calc(env(safe-area-inset-top) + 226px);right:12px}}
+@media(pointer:fine){.fov-reset{top:calc(env(safe-area-inset-top) + 194px)}}
