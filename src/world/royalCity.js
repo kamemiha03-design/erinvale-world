@@ -634,15 +634,22 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
     }
     if(name==="The Velvet Rose") {
       // A mysterious candlelit lounge with velvet, antique brass and private curtained alcoves.
-      const wine=mat(scene,"velvet-rose-wine",new Color3(.24,.018,.055),.72);
-      const wineLight=mat(scene,"velvet-rose-highlight",new Color3(.48,.055,.12),.62);
-      const plum=mat(scene,"velvet-rose-plum",new Color3(.105,.045,.105),.48);
-      const black=mat(scene,"velvet-rose-ebony",new Color3(.035,.027,.034),.36,.25);
-      const brass=mat(scene,"velvet-rose-brass",new Color3(.66,.43,.19),.28,.78);
-      const candleGlow=mat(scene,"velvet-rose-candle-glow",new Color3(1,.29,.09),.25);
-      candleGlow.emissiveColor=new Color3(.95,.16,.035);
-      const mirror=mat(scene,"velvet-rose-smoked-mirror",new Color3(.12,.075,.095),.12,.85);
-      mirror.emissiveColor=new Color3(.045,.012,.025);
+      // Lifted from the old near-black palette: deep crimson and plum stay
+      // nocturnal, but furniture now reads in the warm lamplight.
+      const wine=mat(scene,"velvet-rose-wine",new Color3(.36,.035,.085),.72);
+      const wineLight=mat(scene,"velvet-rose-highlight",new Color3(.58,.09,.17),.62);
+      const plum=mat(scene,"velvet-rose-plum",new Color3(.23,.10,.24),.48);
+      const black=mat(scene,"velvet-rose-ebony",new Color3(.10,.07,.09),.36,.25);
+      const brass=mat(scene,"velvet-rose-brass",new Color3(.74,.50,.22),.28,.78);
+      const candleGlow=mat(scene,"velvet-rose-candle-glow",new Color3(1,.42,.14),.25);
+      candleGlow.emissiveColor=new Color3(1,.30,.06);
+      const mirror=mat(scene,"velvet-rose-smoked-mirror",new Color3(.30,.22,.26),.12,.85);
+      mirror.emissiveColor=new Color3(.10,.05,.07);
+      const cream=mat(scene,"velvet-rose-cream-panel",new Color3(.72,.58,.42),.9);
+      cream.emissiveColor=new Color3(.07,.045,.02);
+      const rosePink=mat(scene,"velvet-rose-rose-pink",new Color3(.78,.30,.38),.85);
+      const leafGreen=mat(scene,"velvet-rose-leaf",new Color3(.16,.34,.18),.9);
+      const pearl=mat(scene,"velvet-rose-pearl",new Color3(.92,.80,.64),.3,.45);
       box(scene,"velvet-rose-carpet",[x,.17,z+1.0],[w-1,.10,d-1.1],wine);
       box(scene,"velvet-rose-runner",[x,.235,z+1.0],[3.2,.035,d-1.5],wineLight);
       for(let zz=z-d*.34;zz<z+d*.30;zz+=1.35)
@@ -701,11 +708,11 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
       }
       // A modest lower-town character: patched plaster, practical storage and a small
       // service corner keep the house from feeling like a palace.
-      const plaster=mat(scene,"velvet-rose-aged-plaster",new Color3(.43,.34,.27),.98);
-      const linen=mat(scene,"velvet-rose-worn-linen",new Color3(.72,.59,.48),.96);
-      const rosewood=mat(scene,"velvet-rose-dark-rosewood",new Color3(.17,.075,.055),.86);
-      const mutedGold=mat(scene,"velvet-rose-aged-brass",new Color3(.43,.29,.15),.48,.55);
-      const dustyRose=mat(scene,"velvet-rose-dusty-rose",new Color3(.39,.13,.16),.9);
+      const plaster=mat(scene,"velvet-rose-aged-plaster",new Color3(.58,.46,.36),.98);
+      const linen=mat(scene,"velvet-rose-worn-linen",new Color3(.84,.70,.56),.96);
+      const rosewood=mat(scene,"velvet-rose-dark-rosewood",new Color3(.30,.14,.10),.86);
+      const mutedGold=mat(scene,"velvet-rose-aged-brass",new Color3(.56,.40,.20),.48,.55);
+      const dustyRose=mat(scene,"velvet-rose-dusty-rose",new Color3(.52,.20,.24),.9);
       // A small hearth and piano make the ground-floor salon feel occupied after dusk.
       box(scene,"velvet-rose-hearth-surround",[x-2.5,.95,z+1.0],[2.55,1.9,.58],mats.trim);
       box(scene,"velvet-rose-hearth-opening",[x-2.5,1.0,z+.67],[1.55,1.05,.07],black);
@@ -929,6 +936,203 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
       addCandle(scene,x-1.8,2.06,z-d*.34,mats,1.2);
       addBookStack(scene,x+1.9,2.06,z-d*.34,-.3,mats,3);
       obstacles.push({x:x,z:z-d*.34,r:2.5});
+
+      // ---- Salon refinement layer -------------------------------------
+      // A high-class, tasteful fantasy salon: crimson and gold wall panels,
+      // a real chandelier over the open front salon (the old pendant hung
+      // above the upper floor), round tables with glasses, a harp by the
+      // piano, roses everywhere, and warm point light so the furniture
+      // actually reads. Everything is wall/table mounted or registered as
+      // an obstacle; the entrance aisle and stair corridor stay clear.
+      const salonLight=new PointLight("velvet-rose-salon-warm-light",new Vector3(x,3.7,z+2.6),scene);
+      salonLight.diffuse=new Color3(1,.62,.34);salonLight.specular=new Color3(1,.74,.44);
+      salonLight.intensity=.62;salonLight.range=15;
+      const roseCluster=(cx,cy,cz,s=1)=>{
+        furnCyl(scene,"velvet-rose-rose-vase",cx,cy,cz,0,0,.16*s,0,.2*s,.32*s,brass,9);
+        for(let i=0;i<5;i++){
+          const a=i*Math.PI*2/5;
+          furnCyl(scene,"velvet-rose-rose-stem",cx+Math.cos(a)*.07*s,cy,cz+Math.sin(a)*.07*s,0,0,.42*s,0,.025,.3*s,leafGreen,5);
+          furnSphere(scene,"velvet-rose-rose-bloom",cx+Math.cos(a)*.13*s,cy,cz+Math.sin(a)*.13*s,0,0,.6*s,0,[.17,.15,.17].map(v=>v*s),i%2?rosePink:wineLight,5);
+          furnBox(scene,"velvet-rose-rose-leaf",cx+Math.cos(a+.6)*.14*s,cy,cz+Math.sin(a+.6)*.14*s,0,0,.44*s,0,[.16,.06,.1].map(v=>v*s),leafGreen);
+        }
+        furnSphere(scene,"velvet-rose-rose-bloom",cx,cy,cz,0,0,.72*s,0,[.19,.17,.19].map(v=>v*s),rosePink,5);
+      };
+      const candelabra=(cx,cy,cz)=>{
+        furnCyl(scene,"velvet-rose-candelabra-stem",cx,cy,cz,0,0,.26,0,.07,.52,brass,8);
+        furnCyl(scene,"velvet-rose-candelabra-foot",cx,cy,cz,0,0,.03,0,.3,.06,brass,9);
+        for(const dx of [-.24,0,.24]){
+          furnBox(scene,"velvet-rose-candelabra-arm",cx,cy,cz,0,dx/2,.5,0,[Math.abs(dx)+.05,.045,.045],brass);
+          furnCyl(scene,"velvet-rose-candelabra-candle",cx+dx,cy,cz,0,0,.62,0,.06,.2,linen,7);
+          furnSphere(scene,"velvet-rose-candelabra-glow",cx+dx,cy,cz,0,0,.78,0,[.07,.13,.07],candleGlow,5);
+        }
+      };
+      const glassSet=(cx,cy,cz)=>{
+        furnCyl(scene,"velvet-rose-wine-bottle",cx,cy,cz,0,0,.2,0,.15,.4,plum,9);
+        furnCyl(scene,"velvet-rose-wine-bottle-neck",cx,cy,cz,0,0,.47,0,.055,.16,brass,7);
+        for(const [dx,dz] of [[.24,.12],[-.22,.18],[.05,-.26]]){
+          furnCyl(scene,"velvet-rose-glass-stem",cx+dx,cy,cz+dz,0,0,.07,0,.025,.14,pearl,6);
+          furnSphere(scene,"velvet-rose-glass-cup",cx+dx,cy,cz+dz,0,0,.2,0,[.11,.14,.11],wineLight,5);
+        }
+      };
+      // Wall panels with gold moulding between the mirrors, both side walls.
+      for(const side of [-1,1]) for(const pz of [z+5.6,z+1.4,z-2.8,z-6.6]){
+        const px=x+side*(w/2-.34);
+        box(scene,"velvet-rose-wall-panel",[px,2.15,pz],[.09,2.9,2.5],side<0?wine:plum);
+        box(scene,"velvet-rose-wall-panel-inset",[px-side*.06,2.15,pz],[.05,2.45,2.05],cream);
+        box(scene,"velvet-rose-wall-panel-trim-top",[px-side*.07,3.66,pz],[.07,.1,2.62],brass);
+        box(scene,"velvet-rose-wall-panel-trim-bottom",[px-side*.07,.64,pz],[.07,.1,2.62],brass);
+        box(scene,"velvet-rose-wall-panel-rosette",[px-side*.1,3.35,pz],[.06,.3,.3],brass);
+      }
+      // Gold border framing the salon carpet; scattered rose petals.
+      for(const side of [-1,1])
+        box(scene,"velvet-rose-carpet-border",[x+side*(w/2-.75),.24,z+1.0],[.14,.03,d-1.6],brass);
+      for(let i=0;i<26;i++){
+        const px=x-3.4+((i*37)%68)/10, pz=z+6.4-((i*53)%120)/10;
+        furnBox(scene,"velvet-rose-scattered-petal",px,.24,pz,i*.7,0,0,0,[.16,.03,.11],i%2?rosePink:wineLight);
+      }
+      // Heavy entrance drapes inside the doorway, tied back with gold cord.
+      for(const side of [-1,1]){
+        for(let fold=0;fold<5;fold++)
+          box(scene,"velvet-rose-entrance-drape",[x+side*(1.55+fold*.17),2.45,z+d/2-.62],[.17,4.5,.2],fold%2?wine:wineLight);
+        const tie=MeshBuilder.CreateTorus("velvet-rose-drape-tieback",{diameter:.55,thickness:.06,tessellation:14},scene);
+        tie.position.set(x+side*1.95,1.55,z+d/2-.62);tie.material=brass;tie.isPickable=false;
+        furnBox(scene,"velvet-rose-drape-tassel",x+side*1.95,.95,z+d/2-.62,0,0,0,0,[.16,.3,.16],brass);
+      }
+      box(scene,"velvet-rose-entrance-valance",[x,4.82,z+d/2-.62],[5.6,.55,.24],wine);
+      cylinder(scene,"velvet-rose-curtain-rod",[x,5.18,z+d/2-.62],.07,6.2,brass,8).rotation.z=Math.PI/2;
+      // Two-tier chandelier over the open front salon.
+      {
+        const cx=x,cz=z+4.4;
+        cylinder(scene,"velvet-rose-chandelier-chain",[cx,8.6,cz],.06,2.6,black,7);
+        for(const [ringY,ringD,count] of [[6.35,3.1,10],[7.15,2.0,7]]){
+          const ring=MeshBuilder.CreateTorus("velvet-rose-chandelier-ring",{diameter:ringD,thickness:.09,tessellation:28},scene);
+          ring.position.set(cx,ringY,cz);ring.rotation.x=Math.PI/2;ring.material=brass;ring.isPickable=false;
+          for(let i=0;i<count;i++){
+            const a=i*Math.PI*2/count,px=cx+Math.cos(a)*ringD/2,pz=cz+Math.sin(a)*ringD/2;
+            furnCyl(scene,"velvet-rose-chandelier-candle",px,ringY,pz,0,0,.16,0,.07,.3,linen,7);
+            furnSphere(scene,"velvet-rose-chandelier-glow",px,ringY,pz,0,0,.4,0,[.09,.16,.09],candleGlow,5);
+            furnBox(scene,"velvet-rose-chandelier-crystal",px,ringY,pz,0,0,-.24,0,[.09,.2,.09],pearl);
+          }
+        }
+        furnSphere(scene,"velvet-rose-chandelier-finial",cx,5.95,cz,0,0,0,0,[.3,.42,.3],brass,8);
+      }
+      // Round salon tables with armchairs, clear of the entrance aisle.
+      for(const [tx,tz] of [[x-3.1,z+4.9],[x+3.7,z+5.3]]){
+        addRoundTable(scene,tx,.14,tz,.62,mats,rosewood);
+        glassSet(tx-.12,.97,tz-.1);
+        roseCluster(tx+.3,.97,tz+.24,.8);
+        obstacles.push({x:tx,z:tz,r:.95});
+        for(const [chx,chz,yaw] of [[tx-1.15,tz,-Math.PI/2],[tx+1.15,tz,Math.PI/2],[tx,tz+1.2,Math.PI]]){
+          addChair(scene,chx,.14,chz,yaw,mats,wine);
+          obstacles.push({x:chx,z:chz,r:.55});
+        }
+      }
+      // Alcove finishing: cushions, throws, glasses on the low tables.
+      for(let side of [-1,1]) for(let row=0;row<2;row++){
+        const ax=x+(side<0?0.3:5.35), az=z-1.1-row*4.25;
+        for(const dx of [-1.05,1.05]){
+          const cushion=box(scene,"velvet-rose-settee-cushion",[ax+dx,1.28,az-.02],[.62,.62,.18],dx<0?brass:plum);
+          cushion.rotation.x=-.18;cushion.rotation.z=dx<0?.12:-.12;
+        }
+        box(scene,"velvet-rose-settee-throw",[ax-1.35,1.42,az+.3],[.5,.09,1.15],dustyRose);
+        glassSet(ax+.42,.82,az+1.38);
+      }
+      // Reception dressing: key board, service bell, candelabra, tall roses.
+      box(scene,"velvet-rose-key-board",[x,3.1,z-d*.34-1.15],[3.4,1.5,.1],rosewood);
+      box(scene,"velvet-rose-key-board-trim",[x,3.1,z-d*.34-1.08],[3.15,1.25,.05],brass);
+      for(let r=0;r<2;r++) for(let k=0;k<6;k++){
+        furnSphere(scene,"velvet-rose-room-key",x-1.3+k*.52,2.75+r*.62,z-d*.34-1.0,0,0,0,0,[.09,.16,.05],brass,5);
+      }
+      furnSphere(scene,"velvet-rose-service-bell",x-.7,2.12,z-d*.34+.25,0,0,0,0,[.24,.16,.24],brass,9);
+      candelabra(x-2.5,2.06,z-d*.34);
+      candelabra(x+2.5,2.06,z-d*.34);
+      roseCluster(x+1.15,2.06,z-d*.34-.15,1.15);
+      // Harp beside the piano.
+      {
+        const hx=x+7.2,hz=z+3.8;
+        furnBox(scene,"velvet-rose-harp-base",hx,.14,hz,.5,0,.12,0,[.5,.24,1.15],brass);
+        furnBox(scene,"velvet-rose-harp-pillar",hx,.14,hz,.5,0,1.05,-.48,[.14,1.9,.14],brass);
+        const neck=furnBox(scene,"velvet-rose-harp-neck",hx,.14,hz,.5,0,1.92,.05,[.13,.16,1.2],brass);
+        neck.rotation.x=.32;
+        const body=furnBox(scene,"velvet-rose-harp-body",hx,.14,hz,.5,0,.85,.48,[.2,1.55,.3],rosewood);
+        body.rotation.x=-.18;
+        for(let s=0;s<7;s++)
+          furnBox(scene,"velvet-rose-harp-string",hx,.14,hz,.5,0,1.02,-.38+s*.14,[.018,1.55-s*.09,.018],pearl);
+        obstacles.push({x:hx,z:hz,r:.8});
+      }
+      // Paintings: back wall over the reception, front wall flanking the door.
+      addPainting(scene,x,3.55,z-d/2+.42,Math.PI,2.6,1.9,mats,wineLight);
+      addPainting(scene,x-5.6,3.6,z+d/2-.42,0,1.7,2.2,mats,plum);
+      addPainting(scene,x+5.6,3.6,z+d/2-.42,0,1.7,2.2,mats,wine);
+      roseCluster(x-4.6,.14,z+d/2-1.5,1.5);
+      roseCluster(x+4.6,.14,z+d/2-1.5,1.5);
+      obstacles.push({x:x-4.6,z:z+d/2-1.5,r:.6},{x:x+4.6,z:z+d/2-1.5,r:.6});
+      // Stair dressing: crimson runner, newel finials, rose garland, sconces.
+      for(let step=0;step<12;step++){
+        const progress=(step+1)/12, rise=4.45/12;
+        box(scene,"velvet-rose-stair-runner",[roseStairCenterX,(step+1)*rise+.02,roseStairStartZ-progress*7.7],[1.25,.035,.68],wineLight);
+      }
+      for(const side of [-1,1]){
+        furnSphere(scene,"velvet-rose-newel-finial",roseStairCenterX+side*1.32,.95,roseStairStartZ,0,0,0,0,[.3,.34,.3],brass,9);
+        for(let g=0;g<8;g++){
+          const p=g/7;
+          furnBox(scene,"velvet-rose-stair-garland",roseStairCenterX+side*1.32,.75+p*4.45,roseStairStartZ-p*7.7,0,0,0,0,[.17,.15,.17],g%2?rosePink:leafGreen);
+        }
+      }
+      for(const [sz,sy] of [[z-.2,2.5],[z-3.4,3.9]]){
+        box(scene,"velvet-rose-stair-sconce",[x-w/2+.55,sy,sz],[.2,.5,.2],brass);
+        furnSphere(scene,"velvet-rose-stair-sconce-glow",x-w/2+.85,sy+.28,sz,0,0,0,0,[.16,.24,.16],candleGlow,5);
+      }
+      addPainting(scene,x-w/2+.5,5.6,z-3.2,-Math.PI/2,1.5,2.0,mats,wineLight);
+      // Upper gallery: rose planters along the guard, paintings, sconces.
+      for(const gx of [x-4.2,x-1.2,x+1.8,x+4.8,x+7.2]){
+        box(scene,"velvet-rose-gallery-planter",[gx,upperY+.32,z+.18],[1.5,.34,.42],rosewood);
+        for(let i=0;i<4;i++)
+          furnBox(scene,"velvet-rose-gallery-rose",gx-.5+i*.34,upperY+.52,z+.18,0,0,0,0,[.2,.18,.2],i%2?rosePink:leafGreen);
+      }
+      candelabra(x+3.0,upperY+1.56,z+.8);
+      // Suite finishing, colour-coded: Rose (crimson/gold) and Garnet (plum).
+      for(let room=0;room<2;room++){
+        const rx=room===0?89.0:95.0,rz=z-2.85;
+        const accent=room===0?rosePink:plum;
+        // Accent cushions and a tea tray on the bed.
+        for(const dx of [-.55,.55]){
+          const cushion=box(scene,"velvet-rose-suite-cushion",[rx+dx,upperY+1.32,rz-.45],[.52,.52,.16],accent);
+          cushion.rotation.x=-.3;
+        }
+        box(scene,"velvet-rose-suite-tea-tray",[rx+.5,upperY+1.2,rz+.55],[.85,.05,.55],brass);
+        furnCyl(scene,"velvet-rose-suite-teapot",rx+.32,upperY+1.22,rz+.55,0,0,.11,0,.24,.22,pearl,9);
+        furnCyl(scene,"velvet-rose-suite-teacup",rx+.68,upperY+1.22,rz+.45,0,0,.05,0,.15,.09,linen,8);
+        // Slippers by the bed, roses and books on the nightstands.
+        for(const dx of [-.18,.18])
+          furnBox(scene,"velvet-rose-suite-slipper",rx+1.75+dx,upperY+.2,rz+.7,0,0,0,0,[.17,.1,.36],accent);
+        roseCluster(rx-1.85,upperY+1.23,rz-.35,.75);
+        addBookStack(scene,rx+1.85,upperY+1.23,rz-.35,.4,mats,2);
+        // Washstand with pitcher, clothes stand with a hanging gown.
+        furnCyl(scene,"velvet-rose-suite-washstand",rx+2.25,upperY+.14,rz+1.95,0,0,.42,0,.16,.84,rosewood,9);
+        furnCyl(scene,"velvet-rose-suite-wash-basin",rx+2.25,upperY+.14,rz+1.95,0,0,.92,0,.72,.2,pearl,12);
+        furnCyl(scene,"velvet-rose-suite-pitcher",rx+2.5,upperY+.14,rz+1.7,0,0,1.12,0,.24,.34,brass,9);
+        furnCyl(scene,"velvet-rose-suite-clothes-pole",rx-2.25,upperY+.14,rz-1.75,0,0,.95,0,.07,1.9,brass,7);
+        furnBox(scene,"velvet-rose-suite-clothes-bar",rx-2.25,upperY+.14,rz-1.75,0,0,1.86,0,[.95,.06,.06],brass);
+        const gown=furnSphere(scene,"velvet-rose-suite-hanging-gown",rx-2.25,upperY+.14,rz-1.75,0,0,1.05,0,[.62,1.5,.34],accent,8);
+        furnSphere(scene,"velvet-rose-suite-gown-bodice",rx-2.25,upperY+.14,rz-1.75,0,0,1.72,0,[.36,.42,.26],accent,8);
+        // Sconces flanking the headboard, painting on the back wall.
+        for(const dx of [-1.9,1.9]){
+          box(scene,"velvet-rose-suite-sconce",[rx+dx,upperY+2.3,rz-1.35],[.16,.42,.16],brass);
+          furnSphere(scene,"velvet-rose-suite-sconce-glow",rx+dx,upperY+2.55,rz-1.2,0,0,0,0,[.14,.22,.14],candleGlow,5);
+        }
+        addPainting(scene,rx,upperY+2.15,z-d/2+.95,Math.PI,1.9,1.5,mats,accent);
+        roseCluster(rx-2.15,upperY+.14,rz+2.25,1.1);
+        // Vanity finishing: brush, jewel box, hand mirror.
+        furnBox(scene,"velvet-rose-suite-jewel-box",rx-1.75,upperY+1.01,rz+2.05,0,0,.07,0,[.42,.14,.3],wine);
+        furnBox(scene,"velvet-rose-suite-jewel",rx-1.75,upperY+1.16,rz+2.05,0,0,0,0,[.12,.09,.12],rosePink);
+        furnCyl(scene,"velvet-rose-suite-hand-mirror",rx-.95,upperY+1.01,rz+2.15,0,0,.03,0,.26,.04,mirror,10);
+      }
+      // Dressing screen between the two suites (passage left open at front).
+      box(scene,"velvet-rose-suite-divider-frame",[x+1.0,upperY+1.45,z-4.6],[.14,2.7,3.4],brass);
+      box(scene,"velvet-rose-suite-divider-panel",[x+1.0,upperY+1.45,z-4.6],[.08,2.45,3.15],plum);
+      for(let fold=0;fold<6;fold++)
+        box(scene,"velvet-rose-suite-divider-fold",[x+1.0,upperY+1.45,z-6.0+fold*.56],[.16,2.45,.3],fold%2?wine:plum);
     } else if(name==="The Copper Stag Tavern" || name==="The Lantern and Lark" || name==="The Fox and Fir") {
       // Tavern-specific hearth, chimney breast, glowing embers and beer service details.
       const hx=x-w*.30, hz=z-d/2+.95;
@@ -6189,6 +6393,23 @@ export async function createRoyalCity(engine, canvas) {
   const hostessSatin=mat(scene,"velvet-rose-hostess-satin",new Color3(.31,.012,.055),.38,.32);
   const hostessGold=mat(scene,"velvet-rose-hostess-gold",new Color3(.82,.57,.22),.3,.65);
   const hostessPearl=mat(scene,"velvet-rose-hostess-pearl",new Color3(.92,.78,.62),.32,.5);
+  // Evening-gown palette for the Velvet Rose ladies: glamour comes from
+  // colour, silhouette, hair and props -- fully clothed, tasteful dresses.
+  const gownMats={
+    crimson:mat(scene,"velvet-rose-gown-crimson",new Color3(.42,.02,.07),.34,.3),
+    violet:mat(scene,"velvet-rose-gown-violet",new Color3(.30,.10,.42),.36,.28),
+    noir:mat(scene,"velvet-rose-gown-noir",new Color3(.07,.05,.09),.3,.42),
+    sapphire:mat(scene,"velvet-rose-gown-sapphire",new Color3(.05,.14,.38),.34,.3),
+    emerald:mat(scene,"velvet-rose-gown-emerald",new Color3(.04,.30,.20),.36,.28),
+    rose:mat(scene,"velvet-rose-gown-rose",new Color3(.62,.24,.32),.4,.22),
+  };
+  const ladyHairMats={
+    raven:mat(scene,"velvet-rose-lady-hair-raven",new Color3(.05,.03,.05),.55),
+    auburn:mat(scene,"velvet-rose-lady-hair-auburn",new Color3(.42,.14,.06),.6),
+    blonde:mat(scene,"velvet-rose-lady-hair-blonde",new Color3(.78,.58,.30),.62),
+    chestnut:mat(scene,"velvet-rose-lady-hair-chestnut",new Color3(.30,.15,.07),.6),
+  };
+  const velvetLadies=[]; // {name,x,z,upper,line} for 調べる introductions
   const npcWhite=mat(scene,"npc-eye-white",new Color3(.88,.83,.72),.8);
   const npcDark=mat(scene,"npc-eye-dark",new Color3(.075,.045,.03),.8);
   const npcBeard=mat(scene,"npc-beard",new Color3(.20,.095,.045),.96);
@@ -6268,7 +6489,7 @@ export async function createRoyalCity(engine, canvas) {
     return root;
   }
 
-  function makeTownsperson(x,z,role="villager",phase=0,heading=0,walking=false,pose="standing") {
+  function makeTownsperson(x,z,role="villager",phase=0,heading=0,walking=false,pose="standing",style=null) {
     const root=new TransformNode("townsperson-root",scene);
     const inPublicLibrary=x>-65&&x<-39&&z>-97&&z<-71;
     // Gallery deck is y=5.39; 6.97 is visitor eye height, not floor height.
@@ -6279,7 +6500,8 @@ export async function createRoyalCity(engine, canvas) {
     const hairVariant=Math.abs(Math.floor(phase*10))%5;
     const longCoat=role==="noble"||role==="hostess"||role==="maid"||hairVariant===1;
     const skin=phase%2?npcSkin:npcSkinLight;
-    const hair=npcHair[Math.abs(Math.floor(phase*5))%npcHair.length];
+    const hair=style?.hair||npcHair[Math.abs(Math.floor(phase*5))%npcHair.length];
+    const dressMat=style?.dress||hostessSatin;
     const part=(name,pos,size,material,kind="box")=>{
       // Size-aware tessellation: Babylon sphere triangle counts grow roughly
       // quadratically with segments (24 -> ~2,700 tris), so eyes/noses/fingers
@@ -6287,7 +6509,7 @@ export async function createRoyalCity(engine, canvas) {
       // small parts are only ever seen small on screen.
       const largest=Math.max(size[0],size[1],size[2]);
       const facePart=/head|hair|jaw|cheek|nose|ear/.test(name);
-      const sphereSegments=facePart?(isTouchDevice?8:14):largest>=.5?(isTouchDevice?7:14):largest>=.25?(isTouchDevice?6:12):(isTouchDevice?5:8);
+      const sphereSegments=style&&isTouchDevice?(facePart?6:5):facePart?(isTouchDevice?8:14):largest>=.5?(isTouchDevice?7:14):largest>=.25?(isTouchDevice?6:12):(isTouchDevice?5:8);
       const mesh=sharedActorPrimitive(name,kind==="sphere"?"sphere":kind==="cylinder"?"cylinder":"box",kind==="sphere"?sphereSegments:kind==="cylinder"?(isTouchDevice?7:20):1);
       mesh.position.set(pos[0],pos[1],pos[2]);mesh.scaling.set(size[0],size[1],size[2]);
       mesh.material=material;mesh.parent=root;mesh.isPickable=false;return mesh;
@@ -6319,10 +6541,17 @@ export async function createRoyalCity(engine, canvas) {
             digit.rotation.z=-.38-finger*.10;
           }
           part("velvet-rose-wrist-bangle",[.61,1.61,-.06],[.22,.055,.22],npcGold,"cylinder");
+        } else if(style?.prop&&side===1) {
+          // Forearm raised gracefully in front, holding fan / glass / rose.
+          part("npc-upper-arm",[side*.315,1.34,0],[.17,.36,.18],dressMat,"sphere");
+          const forearm=part("npc-forearm",[side*.36,1.12,-.16],[.135,.32,.145],skin,"sphere");
+          forearm.rotation.x=-.85;
+          part("npc-sleeve-cuff",[side*.345,1.22,-.06],[.16,.09,.17],hostessGold);
+          part("npc-hand",[side*.37,1.24,-.30],[.11,.14,.11],skin,"sphere");
         } else {
-          part("npc-upper-arm",[side*.315,1.34,0],[.17,.36,.18],outfit,"sphere");
-          part("npc-forearm",[side*.335,1.06,.01],[.145,.34,.155],accent,"sphere");
-          part("npc-sleeve-cuff",[side*.34,.92,.015],[.17,.09,.18],npcWhite);
+          part("npc-upper-arm",[side*.315,1.34,0],[.17,.36,.18],role==="hostess"?dressMat:outfit,"sphere");
+          part("npc-forearm",[side*.335,1.06,.01],[.145,.34,.155],role==="hostess"?skin:accent,"sphere");
+          part("npc-sleeve-cuff",[side*.34,.92,.015],[.17,.09,.18],role==="hostess"?hostessGold:npcWhite);
           part("npc-hand",[side*.345,.82,.02],[.115,.15,.12],skin,"sphere");
         }
       }
@@ -6339,13 +6568,13 @@ export async function createRoyalCity(engine, canvas) {
     if(longCoat&&!seatedPose)part("npc-long-coat",[0,.72,.035],[.54,.52,.4],outfit,"sphere");
     part("npc-tunic-hem",[0,seatedPose?.63:.95,0],[.53,.11,.34],accent);
     if(role==="hostess"){
-      part("hostess-skirt",[0,.91,0],[.62,.62,.42],hostessSatin,"sphere");
-      part("hostess-bodice",[0,1.32,-.015],[.43,.44,.36],hostessSatin,"sphere");
+      part("hostess-skirt",[0,.91,0],[.62,.62,.42],dressMat,"sphere");
+      part("hostess-bodice",[0,1.32,-.015],[.43,.44,.36],dressMat,"sphere");
       // A glamorous, fully clothed corseted evening dress with a draped neckline.
-      part("hostess-corset-waist",[0,1.16,-.205],[.40,.42,.075],hostessSatin);
+      part("hostess-corset-waist",[0,1.16,-.205],[.40,.42,.075],dressMat);
       part("hostess-neckline",[0,1.52,-.16],[.47,.12,.13],hostessGold,"sphere");
-      part("hostess-neckline-left",[-.20,1.48,-.14],[.13,.17,.12],hostessSatin,"sphere");
-      part("hostess-neckline-right",[.20,1.48,-.14],[.13,.17,.12],hostessSatin,"sphere");
+      part("hostess-neckline-left",[-.20,1.48,-.14],[.13,.17,.12],dressMat,"sphere");
+      part("hostess-neckline-right",[.20,1.48,-.14],[.13,.17,.12],dressMat,"sphere");
       part("hostess-gold-waistband",[0,1.01,-.225],[.57,.075,.045],hostessGold);
       for(let lace=0;lace<4;lace++) {
         part("hostess-corset-lacing",[0,1.37-lace*.09,-.252],[.025,.055,.018],hostessGold);
@@ -6353,7 +6582,48 @@ export async function createRoyalCity(engine, canvas) {
       part("hostess-pearl-necklace",[0,1.56,-.205],[.19,.055,.035],hostessPearl,"sphere");
       part("hostess-earring-left",[-.17,1.66,-.04],[.055,.13,.055],hostessGold,"sphere");
       part("hostess-earring-right",[.17,1.66,-.04],[.055,.13,.055],hostessGold,"sphere");
-      part("hostess-apron",[0,1.05,-.205],[.40,.48,.035],hostessSatin);
+      part("hostess-apron",[0,1.05,-.205],[.40,.48,.035],dressMat);
+      if(style){
+        // Gown silhouette variants: full ball skirt with a train, or a
+        // slimmer column with a draped overskirt. Elegant, fully clothed.
+        if(style.skirt==="gown"&&!seatedPose){
+          part("hostess-gown-skirt",[0,.52,.03],[.86,1.0,.66],dressMat,"sphere");
+          part("hostess-gown-hem",[0,.10,.05],[.92,.16,.72],hostessGold,"sphere");
+          part("hostess-gown-train",[0,.16,.48],[.62,.2,.72],dressMat,"sphere");
+        }else if(!seatedPose){
+          part("hostess-column-skirt",[0,.5,.02],[.56,1.02,.44],dressMat,"sphere");
+          const drape=part("hostess-overskirt-drape",[.2,.78,-.14],[.34,.78,.1],dressMat,"sphere");
+          drape.rotation.z=.16;
+          part("hostess-skirt-hem",[0,.09,.02],[.6,.13,.48],hostessGold,"sphere");
+        }
+        const sash=part("hostess-sash",[0,1.3,-.21],[.13,.58,.04],hostessGold);
+        sash.rotation.z=.5;
+        part("hostess-choker",[0,1.585,-.05],[.2,.07,.2],hostessGold,"cylinder");
+        part("hostess-choker-gem",[0,1.56,-.17],[.07,.09,.04],dressMat,"sphere");
+        // Held props, matched to the raised right hand (or seated hand).
+        const hx=seatedPose?.30:.37, hy=seatedPose?.86:1.28, hz=seatedPose?-.42:-.34;
+        if(style.prop==="fan"){
+          for(let rib=0;rib<5;rib++){
+            const spread=(rib-2)*.34;
+            const blade=part("hostess-fan-blade",[hx+Math.sin(spread)*.17,hy+.16,hz],[.09,.36,.018],rib%2?hostessGold:dressMat);
+            blade.rotation.z=-spread;
+          }
+          part("hostess-fan-pivot",[hx,hy,hz],[.06,.06,.05],hostessGold,"sphere");
+        }else if(style.prop==="glass"){
+          part("hostess-glass-stem",[hx,hy+.05,hz],[.025,.16,.025],hostessPearl,"cylinder");
+          part("hostess-glass-cup",[hx,hy+.2,hz],[.13,.17,.13],gownMats.crimson,"sphere");
+          part("hostess-glass-rim",[hx,hy+.29,hz],[.14,.025,.14],hostessGold,"cylinder");
+        }else if(style.prop==="rose"){
+          const stem=part("hostess-rose-stem",[hx,hy+.12,hz],[.03,.34,.03],npcCloth[2],"cylinder");
+          stem.rotation.z=.18;
+          part("hostess-rose-bloom",[hx+.07,hy+.32,hz],[.15,.14,.15],gownMats.crimson,"sphere");
+          part("hostess-rose-leaf",[hx-.05,hy+.16,hz],[.13,.05,.08],npcCloth[2],"sphere");
+        }else if(style.prop==="tray"){
+          part("hostess-tray",[hx,hy+.02,hz],[.46,.035,.46],hostessGold,"cylinder");
+          part("hostess-tray-glass",[hx-.1,hy+.14,hz],[.11,.16,.11],gownMats.crimson,"sphere");
+          part("hostess-tray-bottle",[hx+.12,hy+.17,hz+.05],[.11,.3,.11],gownMats.violet,"cylinder");
+        }
+      }
     }
     if(role==="maid"){part("palace-maid-long-apron",[0,1.05,-.205],[.43,.56,.045],npcWhite);part("palace-maid-collar",[0,1.55,-.17],[.34,.12,.10],npcWhite);part("palace-maid-cap",[0,1.98,-.01],[.38,.09,.32],npcWhite);part("palace-maid-hair-bun",[0,1.88,.16],[.22,.22,.22],hair,"sphere");}
     if(role==="butler"){part("palace-butler-waistcoat",[0,1.25,-.19],[.39,.48,.08],npcDark);part("palace-butler-shirt-front",[0,1.27,-.245],[.16,.42,.035],npcWhite);part("palace-butler-bowtie",[0,1.56,-.22],[.22,.10,.08],npcGold);for(let b=0;b<3;b++)part("palace-butler-button-"+b,[0,1.36-b*.12,-.29],[.045,.045,.025],npcGold,"sphere");}
@@ -6371,10 +6641,24 @@ export async function createRoyalCity(engine, canvas) {
     part("npc-ear-right",[.15,headY,0],[.06,.105,.08],skin,"sphere");
     part("npc-hair-cap",[0,headY+.135,.012],[.32,.17,.3],hair,"sphere");
     part("npc-hair-fringe",[0,headY+.115,-.115],[.27,.09,.1],hair,"sphere");
-    if(role==="hostess"||hairVariant===1){
+    if(style?.hairStyle==="up"){
+      // Elegant updo: swept bun, side locks, gold hairpin with a rose.
+      part("npc-updo-bun",[0,headY+.26,.1],[.24,.22,.24],hair,"sphere");
+      part("npc-updo-sweep",[0,headY+.14,.06],[.31,.18,.3],hair,"sphere");
+      part("npc-hair-lock-left",[-.16,headY-.12,-.02],[.08,.34,.1],hair,"sphere");
+      part("npc-hair-lock-right",[.16,headY-.12,-.02],[.08,.34,.1],hair,"sphere");
+      const pin=part("hostess-hairpin",[.14,headY+.3,.08],[.03,.3,.03],hostessGold,"cylinder");
+      pin.rotation.z=.7;
+      part("hostess-hair-rose",[.2,headY+.22,.02],[.11,.1,.11],gownMats.crimson,"sphere");
+    }else if(role==="hostess"||hairVariant===1){
       part("npc-long-hair",[0,headY-.28,.16],[.27,.72,.16],hair,"sphere");
       part("npc-hair-lock-left",[-.155,headY-.18,-.03],[.09,.46,.11],hair,"sphere");
       part("npc-hair-lock-right",[.155,headY-.18,-.03],[.09,.46,.11],hair,"sphere");
+      if(style?.hairStyle==="waves"){
+        for(const side of [-1,1]) for(let wave=0;wave<3;wave++)
+          part("hostess-hair-wave",[side*(.17+wave*.015),headY-.22-wave*.17,-.05+wave*.05],[.11,.2,.12],hair,"sphere");
+        part("hostess-hair-rose",[-.17,headY+.12,-.08],[.1,.09,.1],gownMats.rose,"sphere");
+      }
     }else if(hairVariant===2){
       part("npc-ponytail",[0,headY-.12,.24],[.15,.58,.15],hair,"sphere");
       part("npc-hair-tie",[0,headY+.16,.17],[.13,.07,.13],accent);
@@ -6399,6 +6683,15 @@ export async function createRoyalCity(engine, canvas) {
     }
     part("npc-nose",[0,headY-.035,-.15],[.045,.07,.05],skin,"sphere");
     part("npc-mouth",[0,headY-.115,-.14],[.07,.018,.02],mats.flowers);
+    if(style){
+      // Evening makeup: lashes, deeper lips, a small beauty mark.
+      for(const side of [-1,1]){
+        const lash=part("hostess-eyelash",[side*.066,headY+.045,-.15],[.075,.014,.018],npcDark);
+        lash.rotation.z=side*-.18;
+      }
+      part("hostess-lips",[0,headY-.115,-.148],[.085,.028,.022],gownMats.crimson,"sphere");
+      part("hostess-beauty-mark",[.085,headY-.085,-.135],[.016,.016,.012],npcDark,"sphere");
+    }
     if(role==="guard") {
       part("npc-helmet-rim",[0,headY+.2,0],[.36,.07,.34],npcMetal);
       part("npc-helmet-crown",[0,headY+.3,.015],[.27,.17,.26],npcMetal,"sphere");
@@ -6510,6 +6803,36 @@ export async function createRoyalCity(engine, canvas) {
     makeTownsperson(7.5,-166,"noble",90.2,0,false);
     makeTownsperson(-14,-145,"adventurer",91.3,Math.PI/2,false);
     makeTownsperson(14,-152,"maid",92.4,-Math.PI/2,false);
+  };
+  // The Velvet Rose ladies: named, colour-coded evening gowns, distinct
+  // hair and props, standing and seated poses. Shared by desktop and
+  // mobile casts (the salon was empty of staff on phones before).
+  const addVelvetLadies=()=>{
+    const ladies=[
+      {name:"ヴェロニカ",x:89.1,z:-15.9,heading:Math.PI,phase:101.1,upper:false,
+       style:{dress:gownMats.crimson,hair:ladyHairMats.raven,hairStyle:"up",skirt:"gown",prop:"fan"},
+       line:"女主人ヴェロニカ。深紅のドレスに扇子を携え、静かに微笑む。「ようこそ、ベルベット・ローズへ。今夜はどんな物語をお持ちかしら」"},
+      {name:"セラフィーナ",x:95.6,z:-12.85,heading:Math.PI,phase:102.2,upper:false,seated:true,rootY:.59,
+       style:{dress:gownMats.violet,hair:ladyHairMats.auburn,hairStyle:"waves",skirt:"slim",prop:"glass"},
+       line:"セラフィーナ。紫のドレスでソファにくつろぎ、グラスを傾ける。「旅の話、聞かせて。遠い国の歌が好きなの」"},
+      {name:"リリス",x:94.9,z:-8.4,heading:Math.PI-.45,phase:103.3,upper:false,
+       style:{dress:gownMats.noir,hair:ladyHairMats.raven,hairStyle:"long",skirt:"slim",prop:"rose"},
+       line:"リリス。黒と金のドレスに一輪の薔薇。「ピアノの音色が好きなら、今夜はいい席よ」"},
+      {name:"オーロラ",x:86.7,z:-8.7,heading:Math.PI+.35,phase:104.4,upper:false,
+       style:{dress:gownMats.sapphire,hair:ladyHairMats.blonde,hairStyle:"up",skirt:"gown",prop:"tray"},
+       line:"オーロラ。青のドレスでトレイを運ぶ。「お飲み物はいかが？　薔薇の香りのワインがおすすめよ」"},
+      {name:"ミレーユ",x:90.4,z:-11.95,heading:Math.PI,phase:105.5,upper:true,rootY:4.57,
+       style:{dress:gownMats.emerald,hair:ladyHairMats.chestnut,hairStyle:"waves",skirt:"gown",prop:"fan"},
+       line:"ミレーユ。2階の回廊からサロンを見下ろす。「上から見る灯りは、星みたいで綺麗でしょう」"},
+      {name:"カミーユ",x:87.7,z:-12.7,heading:Math.PI-.3,phase:106.6,upper:true,rootY:4.57,
+       style:{dress:gownMats.rose,hair:ladyHairMats.auburn,hairStyle:"long",skirt:"slim",prop:"glass"},
+       line:"カミーユ。ローズ・スイートのドレッサーの前で微笑む。「ここは静かで、よく眠れるのよ」"},
+    ];
+    for(const lady of ladies){
+      const root=makeTownsperson(lady.x,lady.z,"hostess",lady.phase,lady.heading,false,lady.seated?"seated":"standing",lady.style);
+      if(lady.rootY!==undefined)root.position.y=lady.rootY;
+      velvetLadies.push(lady);
+    }
   };
   const populateResidents=()=>{
   addInteriorStaff();
@@ -6628,25 +6951,11 @@ export async function createRoyalCity(engine, canvas) {
   // More adventurers gather around the guild tables and notice board.
   makeTownsperson(-18.0,-17.0,"guard",69.5,Math.PI/2,false);
   makeTownsperson(-29.0,-21.0,"adventurer",70.6,-Math.PI/2,false);
-  // Adult hostess staff for the Velvet Rose, stationed throughout its lounge.
-  makeTownsperson(86.0,-10.0,"hostess",26.1,Math.PI,false);
-  makeTownsperson(96.0,-10.0,"hostess",27.3,Math.PI,false);
-  makeTownsperson(86.0,-9.8,"hostess",28.5,Math.PI/2,false);
-  makeTownsperson(96.0,-9.8,"hostess",29.7,-Math.PI/2,false);
-  makeTownsperson(91.2,-10.2,"hostess",31.43,Math.PI,false,"beckoning");
-  makeTownsperson(85.5,-11.0,"hostess",32.1,0,false);
-  makeTownsperson(97.0,-11.0,"hostess",33.3,0,false);
-  // A small, lively mix of visitors and staff: keep the crowd light for mobile performance.
-  makeTownsperson(86.5,-10.5,"merchant",34.5,Math.PI/2,false);
-  makeTownsperson(95.5,-10.8,"villager",35.7,-Math.PI/2,false);
-  makeTownsperson(87.0,-11.2,"maid",36.9,0,false);
-  // Courtesans and visitors are placed clearly inside the Velvet Rose salon.
-  makeTownsperson(84.8,-8.8,"hostess",39.1,Math.PI/2,false);
-  makeTownsperson(92.8,-8.8,"hostess",40.2,Math.PI,false);
-  makeTownsperson(97.0,-9.0,"hostess",41.3,-Math.PI/2,false);
-  makeTownsperson(86.5,-11.2,"villager",42.4,Math.PI/2,false);
-  makeTownsperson(94.8,-11.0,"merchant",43.5,-Math.PI/2,false);
-  makeTownsperson(97.0,-10.6,"villager",44.6,Math.PI,false);
+  // The named Velvet Rose ladies, plus a few visitors in the salon.
+  addVelvetLadies();
+  makeTownsperson(92.8,-9.2,"merchant",34.5,Math.PI,false);
+  makeTownsperson(88.6,-10.6,"villager",35.7,Math.PI/2,false);
+  makeTownsperson(96.8,-11.4,"maid",36.9,-Math.PI/2,false);
 
   // A few clothed townspeople make the public baths feel like a shared civic space.
   makeTownsperson(-101.5,-48.5,"villager",34.1,Math.PI,false);
@@ -6738,6 +7047,9 @@ export async function createRoyalCity(engine, canvas) {
     makeTownsperson(9.0,-126.0,"butler",22.4,Math.PI/2,false);
     makeTownsperson(-9.0,-139.0,"butler",23.7,-Math.PI/2,false);
     makeTownsperson(9.0,-139.0,"maid",24.8,Math.PI/2,false);
+
+    // Velvet Rose ladies (the salon had no staff at all on phones).
+    addVelvetLadies();
 
     // Four stallkeepers and two shoppers.
     for(let row=0;row<Math.min(2,marketStallRows.length);row++) {
@@ -7103,7 +7415,15 @@ export async function createRoyalCity(engine, canvas) {
   };
   const location=document.querySelector("#location-name");
   function getLocation(x,z) {
-    if(x>82&&x<100&&z>-21&&z<-2)return "ベルベット・ローズ — The Velvet Rose";
+    if(x>82&&x<100&&z>-21&&z<-2){
+      if(velvetRoseUpperLevel){
+        if(z>-12.4)return "ベルベット・ローズ — 2階ギャラリー";
+        return x<92?"ベルベット・ローズ — ローズ・スイート（2階）":"ベルベット・ローズ — ガーネット・スイート（2階）";
+      }
+      if(x<86.5&&z<-10)return "ベルベット・ローズ — 階段";
+      if(z<-16.2)return "ベルベット・ローズ — 受付";
+      return "ベルベット・ローズ — 1階サロン";
+    }
     if(Math.abs(x)<11&&z<-9&&z>-42)return "王都の市場";
     if(x<-12&&z>0)return "銅鹿亭 — Copper Stag Tavern";
     if(x<-8&&z<-8&&z>-26)return "冒険者ギルド";
@@ -7182,6 +7502,19 @@ export async function createRoyalCity(engine, canvas) {
       return;
     }
     if(advanceQuestIfNear(px,pz))return;
+    // Velvet Rose ladies introduce themselves when examined up close.
+    if(px>82&&px<100&&pz>-21&&pz<-2){
+      let nearestLady=null,ladyDistance=Infinity;
+      for(const lady of velvetLadies){
+        if(!!lady.upper!==!!velvetRoseUpperLevel)continue;
+        const d=Math.hypot(px-lady.x,pz-lady.z);
+        if(d<2.4&&d<ladyDistance){nearestLady=lady;ladyDistance=d;}
+      }
+      if(nearestLady){
+        document.querySelector("#hint").textContent=nearestLady.line;
+        return;
+      }
+    }
     let nearestSeat=null,seatDistance=Infinity;
     for(const seat of librarySeats) {
       const d=Math.hypot(px-seat.x,pz-seat.z);
@@ -7244,7 +7577,15 @@ export async function createRoyalCity(engine, canvas) {
       else message="晩餐会場。長い食卓に銀の皿と燭台が並び、暖炉の火が静かに燃えている。";
     }
     else if(z<-45)message="王城へ続く大門。街の喧騒が遠のき、王宮の静けさが近づいてくる。";
-    else if(x>82&&x<100&&z>-21&&z<-2)message="ベルベット・ローズ。看板のない館は、ランタンの灯りと薔薇の香りで知る人ぞ知る場所。静かな音楽と、旅の疲れをほどく時間が流れている。";
+    else if(x>82&&x<100&&z>-21&&z<-2){
+      if(velvetRoseUpperLevel)message=z>-12.4
+        ?"ベルベット・ローズの2階ギャラリー。手すりの薔薇越しに、シャンデリアの灯るサロンが見下ろせる。"
+        :(x<92?"ローズ・スイート。天蓋ベッドとドレッサー、薔薇の花瓶。静かで上品な個室だ。"
+              :"ガーネット・スイート。紫の寝具と洗面台、衣装掛けのドレス。落ち着いた個室だ。");
+      else if(x<86.5&&z<-10)message="赤絨毯の階段。手すりには薔薇のガーランド、壁には燭台の灯り。2階は個室スイートだ。";
+      else if(z<-16.2)message="受付。鍵盤には部屋の鍵が並び、呼び鈴と燭台、薔薇の花瓶が迎えてくれる。女主人ヴェロニカに声をかけてみよう。";
+      else message="ベルベット・ローズのサロン。深紅と金の壁、シャンデリア、ピアノとハープの音色、薔薇の香り。お姉さんたちに近づいて「調べる」と挨拶してくれる。";
+    }
     else if(x>34&&z>-3&&z<35)message="酒場通り。旅人や商人、冒険者たちが夜まで集う街の一角。";
     else if(Math.abs(x)<11&&z<-9&&z>-42)message="王都の市場。果物や旅の道具、焼きたてのパンが並ぶ。青いコンパス旗の下では、どの方角から来た旅人も迷わない。";
     else if(x>10&&z<-5)message="市場の屋台。果物や旅の道具が並んでいる。";
@@ -7437,6 +7778,7 @@ export async function createRoyalCity(engine, canvas) {
       seatedAt=null;
       palaceOnStair=false;
       if(Math.abs(x)<27&&z<-113&&z>-183)palaceUpperLevel=y>14;
+      if(x>82&&x<100&&z>-21&&z<-2)velvetRoseUpperLevel=y>3;
       camera.position.set(x,y,z);
       yaw=targetYaw=newYaw;pitch=targetPitch=Scalar.Clamp(newPitch,-pitchLimit,pitchLimit);
       targetFov=DEFAULT_FOV;camera.fov=DEFAULT_FOV;
