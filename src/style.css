@@ -72,3 +72,16 @@ button:active { transform: scale(.96); }
 .map-you{background:#d94b3e}.map-bath{background:#287b82}.map-place{background:#b88a43}
 .map-footnote{margin:6px 2px 0;font-size:10px;line-height:1.5;color:#6b5b42}
 @media(max-width:600px){.map-toggle{top:calc(env(safe-area-inset-top) + 62px);right:12px;padding:9px 13px}.world-map{top:calc(env(safe-area-inset-top) + 108px);right:8px;width:calc(100vw - 16px);max-height:72vh}.map-scroll{max-height:calc(72vh - 145px)}}
+
+/* Quest objective, under the location plate */
+.quest { position: absolute; top: calc(100% + 6px); left: 16px; max-width: min(78vw, 520px); color: #ffe9bb; font-size: 11px; line-height: 1.55; letter-spacing: .04em; padding: 7px 11px; border: 1px solid #d7c39a44; border-radius: 3px; background: #101a1c99; backdrop-filter: blur(6px); text-shadow: 0 1px 4px #000; }
+@media (max-width: 600px) { .quest { left: 12px; font-size: 10px; max-width: 82vw; } }
+
+/* Small-screen HUD: keep location, quest, map and controls from overlapping */
+@media (max-width: 600px) {
+  .hud { align-items: flex-start; gap: 8px; }
+  .location { max-width: 34vw; }
+  .hint { position: fixed; left: 12px; right: 12px; bottom: 196px; max-width: none; text-align: left; }
+  .quest { max-width: calc(100vw - 118px); }
+  .look-label { bottom: 124px; }
+}

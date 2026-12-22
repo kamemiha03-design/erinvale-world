@@ -38,7 +38,7 @@ The following optional models are loaded at runtime from the public glTF reposit
 These are stylized modular assets, not photorealistic scans. They are a first asset-driven pass and do not yet replace the main building, castle, or world-tree geometry.
 
 
-The same CC0 pack provides the following runtime PBR texture maps: `T_Plaster_BaseColor.png`, `T_Plaster_Normal.png`, `T_WoodTrim_BaseColor.png`, `T_RoundTiles_BaseColor.png`, `T_RoundTiles_Normal.png`, `T_UnevenBrick_BaseColor.png`, and `T_UnevenBrick_Normal.png`.
+Hero surface textures (stone wall, cobblestone, wood) are procedural canvas textures generated in `src/world/royalCity.js`; they are not external assets and need no attribution.
 
 ## Animated townspeople and horse (CC0 1.0)
 

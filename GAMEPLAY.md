@@ -1,20 +1,44 @@
-# Playing Erinvale
+# エリンヴェイルの遊び方 / Playing Erinvale
 
-## Controls
+## 操作
 
-### iPhone / touch
-- Left virtual stick: walk forward, backward and sideways.
-- Drag the right side of the world: look around.
-- 「調べる」: inspect nearby landmarks.
+### iPhone / タッチ
+- 左下スティック: 前後・左右に歩く
+- 画面をドラッグ: 見回す
+- 画面を2回タップ、または「歩く」ボタン: 前進し続ける（もう一度で停止）
+- 「調べる」: 近くの場所・扉・読書席を調べる／開ける／座る
+- 「地図」: 街の案内図と現在位置を開く
 
-### Keyboard / mouse
-- W A S D or arrow keys: walk.
-- Click the world to capture the mouse; move the mouse to look around.
-- E: inspect the nearby landmark.
-- Esc: release the mouse.
+### キーボード / マウス
+- W A S D / 矢印キー: 歩く
+- 画面クリックでマウスを掴み、動かして見回す
+- E: 調べる
+- Esc: マウスを離す
 
-## Current playable area
+## 最初のクエスト「街の記憶めぐり」
 
-The first playable build contains the royal plaza, Copper Stag tavern, adventurers' guild, market stalls, imperial fountain, royal gatehouse, distant castle silhouette and the World Tree. The tavern and guild have walk-through entrances and simple furnished interiors.
+画面左上の目的表示に従って街を巡る小さなクエスト。
 
-This is an early playable exploration build, not the final art-quality release. The detailed production pass (custom GLB architecture, scanned PBR surfaces, natural water and foliage animation, spatial ambience and additional regions) remains in progress.
+1. 冒険者ギルドで依頼を受ける
+2. 王都の市場で人々の声を聞く
+3. 皇帝の噴水広場で像を見上げる
+4. 王立図書館で古い記録を読む
+5. 銅鹿亭で依頼の報告をする
+
+各地点に近づいて「調べる」を押すと、その場所の物語が読めて次へ進む。
+進行は端末に保存されるので、途中で閉じても続きから遊べる。
+完了すると称号「街の記憶の語り部」が表示される。
+
+## 現在歩ける場所
+
+- 王都広場と皇帝の噴水、青いコンパス旗
+- 銅鹿亭と冒険者ギルド（入室可、内装あり）
+- 王都の市場と屋台、酒場通り
+- ベルベット・ローズ（1階サロンと2階スイート、階段で昇降可）
+- 帝国浴場（湯船に入れる）
+- 王立図書館（2階ギャラリー、読書席に座れる）
+- 王宮（大階段、ロビー、舞踏室、薔薇庭園）
+- 遠景に崖上の城、滝、世界樹と浮島
+
+自由探索が中心で、戦闘やゲームオーバーはない。
+場所ごとに「調べる」で、その土地の小さな物語が読める。

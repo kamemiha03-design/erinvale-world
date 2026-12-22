@@ -104,6 +104,17 @@ function sharedPrimitive(scene, cacheName, name, kind, options) {
   return mesh;
 }
 
+// Merge meshes without corrupting shared geometry. Many props/residents are
+// clones that share one template geometry; Babylon's MergeMeshes reuses the
+// first mesh's index array in place, so merging a shared-geometry clone grows
+// the template itself and every later clone inherits the bloated geometry
+// (this compounded across ~100 residents and was a major source of heaviness).
+// Giving each part its own geometry first makes the merge safe.
+function mergeMeshesSafely(parts) {
+  for (const part of parts) part.makeGeometryUnique();
+  return Mesh.MergeMeshes(parts, true, true, undefined, false, false);
+}
+
 function box(scene, name, pos, size, material, opts = {}) {
   const mesh=sharedPrimitive(scene,"boxes",name,"box",{width:size[0],height:size[1],depth:size[2]});
   mesh.position.set(pos[0],pos[1],pos[2]);
@@ -282,7 +293,7 @@ function addPetalBloom(scene,name,center,radius,material,count=7) {
     petal.material=material;petal.isPickable=false;petalMeshes.push(petal);
   }
   if(petalMeshes.length>1) {
-    const flowerMesh=Mesh.MergeMeshes(petalMeshes,true,true);
+    const flowerMesh=mergeMeshesSafely(petalMeshes);
     if(flowerMesh){flowerMesh.name=name+"-individual-petals-batched";flowerMesh.material=material;flowerMesh.isPickable=false;}
   }
   const heart=MeshBuilder.CreateDisc(name+"-flower-heart",{radius:radius*.18,tessellation:12},scene);
@@ -336,7 +347,7 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
     box(scene,name+"-roof-eave",[x+side*w*.53,h+.72-Math.sin(.42)*w*.29-.08,z],[.28,.18,d+1.3],mats.wood);
     for(const zEnd of [-1,1])box(scene,name+"-gable-roof-fascia",[x+side*w*.26,h+.74,z+zEnd*(d/2+.48)],[w*.62,.12,.22],mats.wood);
   }
-  const tiledRoof=Mesh.MergeMeshes(roofTileMeshes,true,true,undefined,false,false);
+  const tiledRoof=mergeMeshesSafely(roofTileMeshes);
   if(tiledRoof){tiledRoof.name=name+"-medieval-shingle-roof";tiledRoof.material=mats.roof;tiledRoof.isPickable=false;}
   for(let i=-3;i<=3;i++){const seam=box(scene,name+"-roof-seam",[x+i*w*.105,h+.91,z-d*.42],[.055,.055,d*.45],mats.trim);seam.rotation.z=.42;}
   // Main arched entrance: stone piers, lintel, deep shadow and timber door.
@@ -967,10 +978,10 @@ function addBuilding(scene, cfg, mats, shadows, colliders, obstacles) {
 
 export async function createRoyalCity(engine, canvas) {
   const scene=new Scene(engine);
-  scene.clearColor=new Color4(.58,.74,.84,1);
-  scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.0028;scene.fogColor=new Color3(.68,.78,.84);
-  const sky=new HemisphericLight("sky-fill",new Vector3(0,1,0),scene);sky.intensity=.86;sky.groundColor=new Color3(.29,.25,.20);
-  const sun=new DirectionalLight("golden-sun",new Vector3(-.45,-1,.3),scene);sun.position=new Vector3(45,70,-20);sun.intensity=2.0;
+  scene.clearColor=new Color4(.46,.68,.90,1);
+  scene.fogMode=Scene.FOGMODE_EXP2;scene.fogDensity=.0024;scene.fogColor=new Color3(.74,.84,.92);
+  const sky=new HemisphericLight("sky-fill",new Vector3(0,1,0),scene);sky.intensity=.95;sky.diffuse=new Color3(.85,.92,1);sky.groundColor=new Color3(.29,.25,.20);
+  const sun=new DirectionalLight("golden-sun",new Vector3(-.45,-1,.3),scene);sun.position=new Vector3(45,70,-20);sun.intensity=2.15;sun.diffuse=new Color3(1,.92,.78);
   const isTouchDevice=matchMedia("(pointer: coarse)").matches||navigator.maxTouchPoints>0;
   // iPhone Safari has repeatedly exhausted its GPU process during scene startup.
   // Keep all world geometry, materials, textures and lighting intact, but omit the
@@ -1006,38 +1017,106 @@ export async function createRoyalCity(engine, canvas) {
   };
 
 
-  // Real CC0 tile maps replace procedural noise on the hero surfaces.
-  function surfaceMaps(material, baseColor, normal, tileU=3, tileV=3) {
-    const albedo=new Texture(ASSET_ROOT+baseColor,scene,true,false);
-    albedo.uScale=tileU;albedo.vScale=tileV;
-    material.albedoTexture=albedo;
-    if(normal) {
-      const normalMap=new Texture(ASSET_ROOT+normal,scene,true,false);
-      normalMap.uScale=tileU;normalMap.vScale=tileV;
-      material.bumpTexture=normalMap;
-      material.bumpTexture.level=.48;
-    }
+  // Procedural canvas textures for the hero surfaces. They replace the former
+  // remote CC0 tile maps: the town now renders identically offline, loads
+  // faster, and never falls back to a checkerboard when a CDN is unreachable.
+  function canvasTexture(name,draw,repeat=3) {
+    const tex=new DynamicTexture(name,{width:512,height:512},scene,true);
+    const ctx=tex.getContext();
+    let seed=1234567;
+    const rand=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+    draw(ctx,rand);
+    tex.update();
+    tex.wrapU=Texture.WRAP_ADDRESSMODE;tex.wrapV=Texture.WRAP_ADDRESSMODE;
+    tex.uScale=repeat;tex.vScale=repeat;
+    tex.anisotropicFilteringLevel=4;
+    return tex;
   }
-  surfaceMaps(mats.wall,"T_Plaster_BaseColor.png","T_Plaster_Normal.png",2.6,2.6);
-  surfaceMaps(mats.wood,"T_WoodTrim_BaseColor.png",null,2.2,2.2);
+  const stoneDraw=(ctx,rand)=>{
+    ctx.fillStyle="#8a7c66";ctx.fillRect(0,0,512,512);
+    const rowH=64;
+    for(let row=0;row<512/rowH;row++) {
+      let x=row%2?-70:0;
+      while(x<512) {
+        const w=110+rand()*90,tone=0.82+rand()*0.36;
+        const r=Math.round(176*tone),g=Math.round(160*tone),b=Math.round(132*tone);
+        ctx.fillStyle=`rgb(${r},${g},${b})`;
+        ctx.beginPath();ctx.roundRect(x+4,row*rowH+4,w-8,rowH-8,9);ctx.fill();
+        ctx.fillStyle="rgba(255,246,224,.16)";
+        ctx.beginPath();ctx.roundRect(x+8,row*rowH+7,w-16,12,6);ctx.fill();
+        ctx.fillStyle="rgba(60,48,34,.20)";
+        ctx.beginPath();ctx.roundRect(x+8,(row+1)*rowH-17,w-16,10,5);ctx.fill();
+        for(let n=0;n<26;n++) {
+          ctx.fillStyle=rand()>.5?"rgba(70,58,40,.18)":"rgba(255,250,235,.13)";
+          ctx.fillRect(x+8+rand()*(w-16),row*rowH+8+rand()*(rowH-16),2.4,2.4);
+        }
+        x+=w;
+      }
+    }
+  };
+  mats.wall.albedoTexture=canvasTexture("procedural-stone-wall",stoneDraw,4);
+  mats.wall.bumpTexture=canvasTexture("procedural-stone-wall-bump",stoneDraw,4);
+  mats.wall.bumpTexture.level=.35;
+  const woodDraw=(ctx,rand)=>{
+    ctx.fillStyle="#5d4128";ctx.fillRect(0,0,512,512);
+    for(let plank=0;plank<6;plank++) {
+      const x=plank*86,tone=0.85+rand()*0.3;
+      ctx.fillStyle=`rgb(${Math.round(116*tone)},${Math.round(82*tone)},${Math.round(52*tone)})`;
+      ctx.fillRect(x+2,0,82,512);
+      for(let grain=0;grain<15;grain++) {
+        ctx.strokeStyle=`rgba(52,34,18,${.16+rand()*.2})`;
+        ctx.lineWidth=1.4;
+        ctx.beginPath();
+        const gx=x+8+rand()*70;
+        ctx.moveTo(gx,0);
+        ctx.bezierCurveTo(gx+rand()*8-4,170,gx+rand()*8-4,340,gx+rand()*6-3,512);
+        ctx.stroke();
+      }
+    }
+  };
+  mats.wood.albedoTexture=canvasTexture("procedural-wood",woodDraw,2.2);
   mats.roof.albedoTexture=noiseTexture(scene,"whitewashed-roof-grain","#e9e6dd","#c9c5bb",256);
 
   // Cobblestone plaza with a repeating hand-laid pattern.
   const ground=MeshBuilder.CreateGround("plaza-ground",{width:380,height:380,subdivisions:2},scene);
-  ground.position.y=-.12;ground.material=mat(scene,"cobblestone",new Color3(.53,.50,.43),.96);
-  surfaceMaps(ground.material,"T_UnevenBrick_BaseColor.png","T_UnevenBrick_Normal.png",9,9);
+  ground.position.y=-.12;ground.material=mat(scene,"cobblestone",new Color3(.94,.92,.88),.52); // low roughness: rain-wet sheen on the plaza stones
+  const cobbleDraw=(ctx,rand)=>{
+    ctx.fillStyle="#5d564a";ctx.fillRect(0,0,512,512);
+    const rowH=52;
+    for(let row=0;row<512/rowH;row++) {
+      let x=row%2?-46:0;
+      while(x<512) {
+        const w=64+rand()*44,tone=0.86+rand()*0.28;
+        const r=Math.round(150*tone),g=Math.round(141*tone),b=Math.round(121*tone);
+        ctx.fillStyle=`rgb(${r},${g},${b})`;
+        ctx.beginPath();ctx.roundRect(x+3,row*rowH+3,w-6,rowH-6,13);ctx.fill();
+        ctx.fillStyle="rgba(255,248,230,.10)";
+        ctx.beginPath();ctx.roundRect(x+7,row*rowH+6,w-14,10,5);ctx.fill();
+        for(let n=0;n<14;n++) {
+          ctx.fillStyle=rand()>.5?"rgba(58,50,38,.16)":"rgba(255,252,240,.10)";
+          ctx.fillRect(x+7+rand()*(w-14),row*rowH+7+rand()*(rowH-14),2.2,2.2);
+        }
+        x+=w;
+      }
+    }
+  };
+  ground.material.albedoTexture=canvasTexture("procedural-cobblestone",cobbleDraw,56);
+  ground.material.bumpTexture=canvasTexture("procedural-cobblestone-bump",cobbleDraw,56);
+  const cobbleSlabMaterial=mat(scene,"cobblestone-slab",new Color3(.94,.92,.88),.52);
+  cobbleSlabMaterial.albedoTexture=canvasTexture("procedural-cobblestone-slab",cobbleDraw,1);
+  ground.material.bumpTexture.level=.3;
   // Preserve every cobble and its alternating stone finish, but combine the
   // static blocks by material. This turns nearly 200 draw calls into two.
   const cobbleGroups=new Map();
   for(let z=-39;z<=33;z+=6) for(let x=-39;x<=39;x+=6) {
     const p=MeshBuilder.CreateBox("individual-cobble",{width:5.78,height:.055,depth:5.78},scene);
     p.position.set(x,-.055,z);
-    p.material=(Math.floor((x+39)/6+z/6)%6===0)?mats.trim:ground.material;
+    p.material=(Math.floor((x+39)/6+z/6)%6===0)?mats.trim:cobbleSlabMaterial;
     if(!cobbleGroups.has(p.material))cobbleGroups.set(p.material,[]);
     cobbleGroups.get(p.material).push(p);
   }
   for(const [material,parts] of cobbleGroups) {
-    const merged=Mesh.MergeMeshes(parts,true,true,undefined,false,false);
+    const merged=mergeMeshesSafely(parts);
     if(merged){merged.name="plaza-cobblestones-batched";merged.material=material;merged.isPickable=false;}
   }
 
@@ -1063,6 +1142,170 @@ export async function createRoyalCity(engine, canvas) {
     const notch=MeshBuilder.CreateCylinder("guild-pennant-finial",{diameter:.18,height:.24,tessellation:6},scene);
     notch.position.set(-23+side*11.4,11.35,guildFront-.46);notch.rotation.z=Math.PI/2;notch.material=mats.gold;
   }
+
+  // ---- Art-direction pass (guild-front reference image) ----
+  // Bright blue sky, wet shining cobblestones, compass-emblem sign and blue
+  // banners, ivy and flowers on the stone walls, and a layered distant
+  // backdrop of cliff castle, waterfalls, world tree and floating isles.
+  // Everything here is a handful of planes / low-segment silhouettes and
+  // procedural canvas textures, so it adds atmosphere without heavy geometry.
+  {
+    // Gradient sky dome + soft billboard clouds.
+    const skyTex=new DynamicTexture("erinvale-sky-gradient",{width:16,height:256},scene,false);
+    const skyCtx=skyTex.getContext();
+    const grad=skyCtx.createLinearGradient(0,0,0,256);
+    grad.addColorStop(0,"#2f6fd0");grad.addColorStop(.45,"#6fa8e8");
+    grad.addColorStop(.78,"#bcd9f2");grad.addColorStop(1,"#e8f1f4");
+    skyCtx.fillStyle=grad;skyCtx.fillRect(0,0,16,256);skyTex.update();
+    const skyDome=MeshBuilder.CreateSphere("erinvale-sky-dome",{diameter:760,segments:16},scene);
+    const skyMat=new StandardMaterial("erinvale-sky-material",scene);
+    skyMat.diffuseTexture=skyTex;skyMat.emissiveTexture=skyTex;
+    skyMat.backFaceCulling=false;skyMat.disableLighting=true;skyMat.fogEnabled=false;
+    skyDome.material=skyMat;skyDome.isPickable=false;
+    const cloudTex=new DynamicTexture("erinvale-cloud",{width:256,height:128},scene,true);
+    const cloudCtx=cloudTex.getContext();
+    cloudCtx.clearRect(0,0,256,128);
+    for(const [cx,cy,rx,ry] of [[128,78,105,30],[84,66,62,24],[172,64,66,26],[128,52,58,22]]) {
+      cloudCtx.fillStyle="rgba(255,255,255,.5)";
+      cloudCtx.beginPath();cloudCtx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);cloudCtx.fill();
+    }
+    cloudTex.update();cloudTex.hasAlpha=true;
+    const cloudMat=new StandardMaterial("erinvale-cloud-material",scene);
+    cloudMat.diffuseTexture=cloudTex;cloudMat.emissiveColor=new Color3(.92,.95,1);
+    cloudMat.disableLighting=true;cloudMat.fogEnabled=false;cloudMat.backFaceCulling=false;cloudMat.useAlphaFromDiffuseTexture=true;
+    cloudMat.alpha=.65;cloudMat.disableDepthWrite=true;
+    for(const [x,y,z,w] of [[-170,150,-290,150],[70,166,-330,190],[230,138,-240,130],[-270,128,-140,120],[170,158,220,160],[-220,144,200,140]]) {
+      const cloud=MeshBuilder.CreatePlane("erinvale-cloud",{width:w,height:w*.27},scene);
+      cloud.position.set(x,y,z);cloud.material=cloudMat;cloud.isPickable=false;
+      cloud.billboardMode=Mesh.BILLBOARDMODE_ALL;
+    }
+    // Compass-rose emblem texture, shared by the guild sign and blue banners.
+    const drawCompass=(ctx,cx,cy,r,ring,star)=>{
+      ctx.strokeStyle=ring;ctx.lineWidth=r*.07;
+      ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();
+      ctx.lineWidth=r*.035;
+      ctx.beginPath();ctx.arc(cx,cy,r*.78,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle=star;
+      for(let i=0;i<8;i++) {
+        const a=i*Math.PI/4,len=i%2?r*.58:r*.94,wid=r*.13;
+        ctx.beginPath();
+        ctx.moveTo(cx+Math.cos(a)*len,cy+Math.sin(a)*len);
+        ctx.lineTo(cx+Math.cos(a+Math.PI/2)*wid,cy+Math.sin(a+Math.PI/2)*wid);
+        ctx.lineTo(cx+Math.cos(a-Math.PI/2)*wid,cy+Math.sin(a-Math.PI/2)*wid);
+        ctx.closePath();ctx.fill();
+      }
+      ctx.beginPath();ctx.arc(cx,cy,r*.14,0,Math.PI*2);ctx.fill();
+    };
+    const signTex=new DynamicTexture("guild-compass-sign",{width:256,height:256},scene,false);
+    const signCtx=signTex.getContext();
+    signCtx.fillStyle="#3a2a1c";signCtx.fillRect(0,0,256,256);
+    signCtx.strokeStyle="#c9a45e";signCtx.lineWidth=10;signCtx.strokeRect(10,10,236,236);
+    drawCompass(signCtx,128,128,92,"#c9a45e","#e8c87e");
+    signTex.update();
+    const signMat=new StandardMaterial("guild-compass-sign-material",scene);
+    signMat.diffuseTexture=signTex;signMat.emissiveColor=new Color3(.20,.14,.06);
+    signMat.backFaceCulling=false;
+    box(scene,"guild-compass-sign-bracket",[-11.2,7.1,-9.55],[2.6,.16,.16],mats.wood);
+    const compassSign=MeshBuilder.CreatePlane("guild-compass-sign-face",{width:2.5,height:2.5,sideOrientation:2},scene);
+    compassSign.position.set(-11.2,5.65,-9.45);compassSign.material=signMat;compassSign.isPickable=false;
+    const bannerTex=new DynamicTexture("royal-compass-banner",{width:128,height:288},scene,false);
+    const bannerCtx=bannerTex.getContext();
+    bannerCtx.fillStyle="#1d3f8f";bannerCtx.fillRect(0,0,128,288);
+    bannerCtx.strokeStyle="#c9a45e";bannerCtx.lineWidth=6;bannerCtx.strokeRect(7,7,114,274);
+    drawCompass(bannerCtx,64,92,46,"#e8c87e","#f2d894");
+    bannerCtx.fillStyle="#e8c87e";
+    bannerCtx.beginPath();bannerCtx.moveTo(18,288);bannerCtx.lineTo(64,238);bannerCtx.lineTo(110,288);bannerCtx.closePath();bannerCtx.fill();
+    bannerTex.update();
+    const bannerMat=new StandardMaterial("royal-compass-banner-material",scene);
+    bannerMat.diffuseTexture=bannerTex;bannerMat.emissiveColor=new Color3(.10,.12,.22);
+    bannerMat.backFaceCulling=false;
+    for(const [x,z] of [[3,15],[23,15],[3,-5],[23,-5]]) {
+      cylinder(scene,"compass-banner-pole",[x,3.1,z],.14,6.2,mats.wood,8);
+      const banner=MeshBuilder.CreatePlane("royal-compass-banner",{width:1.35,height:3.1,sideOrientation:2},scene);
+      banner.position.set(x,4.35,z);banner.material=bannerMat;banner.isPickable=false;
+      addObstacle(x,z,.45);
+    }
+    // Ivy and flower accents climbing the guild/tavern stone fronts.
+    const ivyMats=[mats.green,mats.leaves];
+    // Ivy clusters at wall corners and around the sign, overlapping flat
+    // against the stone so it reads as growth rather than separate balls.
+    const ivyClusters=[[-36.2,-9.9],[-12.4,-9.9],[-24,-9.9],[-28.2,11.05],[-14.6,11.05]];
+    let ivyIndex=0;
+    for(const [clusterX,wallZ] of ivyClusters) {
+      for(let i=0;i<11;i++,ivyIndex++) {
+        const t=i/10;
+        const ivy=MeshBuilder.CreateSphere("guild-front-ivy",{diameter:1.15-t*.45+((ivyIndex*29)%10)*.06,segments:7},scene);
+        ivy.position.set(
+          clusterX+Math.sin(ivyIndex*2.39)*1.05*(1-t*.55),
+          .8+t*5.6+((ivyIndex*53)%10)*.07,
+          wallZ+(wallZ<0?.10:-.10));
+        ivy.scaling.set(1.25,.95,.16);ivy.material=ivyMats[ivyIndex%2];ivy.isPickable=false;
+      }
+    }
+    const flowerMats=[mats.flowers,mat(scene,"plaza-white-flowers",new Color3(.92,.88,.80),.8)];
+    for(let i=0;i<30;i++) {
+      const bloom=MeshBuilder.CreateSphere("guild-front-flower",{diameter:.20,segments:6},scene);
+      bloom.position.set(-35+(i%15)*1.75,.62+Math.floor(i/15)*.34+(i%3)*.09,-9.62);
+      bloom.material=flowerMats[i%2];bloom.isPickable=false;
+    }
+    addPlanter(scene,-14,-7.6,mats.trim,mats.green,mats.flowers);
+    addPlanter(scene,-32,-7.6,mats.trim,mats.green,mats.flowers);
+    addObstacle(-14,-7.6,1.15);addObstacle(-32,-7.6,1.15);
+    // Rain puddles: bright sky reflections lying on the wet cobblestones.
+    const puddleMat=mat(scene,"plaza-puddle",new Color3(.42,.55,.70),.05,.1);
+    puddleMat.alpha=.16;puddleMat.transparencyMode=PBRMaterial.PBRMATERIAL_ALPHABLEND;
+    for(const [x,z,sx,sz] of [[0,12,3.4,1.7],[-6,1,2.6,1.4],[20,18,3.0,1.6],[6,-7,2.4,1.3],[-16,15,2.8,1.5],[27,-1,2.5,1.4]]) {
+      const puddle=MeshBuilder.CreateDisc("plaza-puddle",{radius:1,tessellation:20},scene);
+      puddle.rotation.x=Math.PI/2;puddle.position.set(x,-.01,z);
+      puddle.scaling.set(sx,sz,1);puddle.material=puddleMat;puddle.isPickable=false;
+    }
+    // Distant backdrop silhouettes: cliff shoulders with two waterfalls and
+    // small floating isles, kept to a few low-segment shapes behind the palace.
+    const cliffMat=mat(scene,"distant-cliff",new Color3(.34,.40,.42),.98);
+    const fallTex=new DynamicTexture("distant-waterfall-streaks",{width:128,height:256},scene,true);
+    const fallCtx=fallTex.getContext();
+    fallCtx.clearRect(0,0,128,256);
+    for(let i=0;i<26;i++) {
+      fallCtx.fillStyle=`rgba(235,248,255,${.35+((i*37)%10)*.05})`;
+      fallCtx.fillRect(6+((i*47)%112),0,2+((i*31)%4),256);
+    }
+    fallTex.update();fallTex.hasAlpha=true;
+    const fallMat=new StandardMaterial("distant-waterfall-material",scene);
+    fallMat.diffuseTexture=fallTex;fallMat.emissiveColor=new Color3(.55,.68,.78);
+    fallMat.disableLighting=true;fallMat.backFaceCulling=false;fallMat.alpha=.85;
+    for(const [x,z,w,h] of [[-58,-142,8,42],[58,-136,7,36]]) {
+      const cliff=MeshBuilder.CreateCylinder("distant-cliff-shoulder",{diameterTop:w*2.6,diameterBottom:w*3.6,height:h+14,tessellation:7},scene);
+      cliff.position.set(x,(h+14)/2-4,z-5);cliff.scaling.z=.55;cliff.material=cliffMat;cliff.isPickable=false;
+      const fall=MeshBuilder.CreatePlane("distant-waterfall",{width:w,height:h},scene);
+      fall.position.set(x,h/2+1,z);fall.material=fallMat;fall.isPickable=false;
+    }
+    const isleRock=mat(scene,"floating-isle-rock",new Color3(.36,.38,.36),.98);
+    const isleGrass=mat(scene,"floating-isle-grass",new Color3(.24,.42,.24),.95);
+    for(const [x,y,z,s] of [[-78,74,-165,1],[88,86,-185,1.25],[58,66,-205,.8]]) {
+      const isle=MeshBuilder.CreateCylinder("floating-isle",{diameterTop:13*s,diameterBottom:1.2*s,height:7*s,tessellation:7},scene);
+      isle.position.set(x,y,z);isle.material=isleRock;isle.isPickable=false;
+      const cap=MeshBuilder.CreateCylinder("floating-isle-cap",{diameter:13.4*s,height:1.1*s,tessellation:9},scene);
+      cap.position.set(x,y+3.8*s,z);cap.material=isleGrass;cap.isPickable=false;
+      const crown=MeshBuilder.CreateSphere("floating-isle-tree",{diameter:5.2*s,segments:8},scene);
+      crown.position.set(x,y+7.6*s,z);crown.material=mats.leaves;crown.isPickable=false;
+      cylinder(scene,"floating-isle-trunk",[x,y+5.2*s,z],.7*s,3.4*s,mats.trunk,7);
+    }
+    // Distant castle skyline on the cliff behind the palace: simple towers and
+    // spires whose silhouettes close the view from the plaza, as in the
+    // reference image. They sit beyond the walkable palace, so no collision
+    // or interior space is affected.
+    const skylineStone=mat(scene,"distant-castle-stone",new Color3(.30,.36,.44),.95);
+    const skylineRoof=mat(scene,"distant-castle-roof",new Color3(.07,.13,.26),.8);
+    for(const [x,z,r,h] of [[-48,-218,7,78],[-24,-228,5.5,96],[0,-222,8,112],[26,-230,5.5,92],[50,-216,7,74]]) {
+      const tower=MeshBuilder.CreateCylinder("distant-castle-tower",{diameter:r*2,height:h,tessellation:10},scene);
+      tower.position.set(x,h/2,z);tower.material=skylineStone;tower.isPickable=false;
+      const spire=MeshBuilder.CreateCylinder("distant-castle-spire",{diameterTop:0,diameterBottom:r*2.3,height:h*.34,tessellation:10},scene);
+      spire.position.set(x,h+h*.17,z);spire.material=skylineRoof;spire.isPickable=false;
+    }
+    const skylineWall=box(scene,"distant-castle-wall",[0,26,-224],[112,52,6],skylineStone);
+    skylineWall.isPickable=false;
+  }
+
   addBuilding(scene,{x:22,z:-18,w:15,d:10,h:8.5,name:"Royal Market Hall",sign:"MARKET HALL"},{...mats},shadow,colliders,obstacles);
   // New civic and residential quarter: infirmary, apothecary, bakery and homes.
   const civicRoad=mat(scene,"civic-quarter-road",new Color3(.39,.36,.31),.98);
@@ -1326,11 +1569,11 @@ export async function createRoyalCity(engine, canvas) {
   cylinder(scene,"fountain-water-lower",[13,1.77,5],12.45,.08,fountainWater,64);
   cylinder(scene,"fountain-rim-lower",[13,1.91,5],14.75,.22,fountainEdge,64);
   cylinder(scene,"fountain-rim-inlay",[13,2.045,5],13.7,.045,fountainMetal,64);
-  const basinInnerBand=MeshBuilder.CreateTorus("fountain-inner-waterline",{diameter:12.48,thickness:.10,tessellation:64},scene);
+  const basinInnerBand=MeshBuilder.CreateTorus("fountain-inner-waterline",{diameter:12.48,thickness:.10,tessellation:36},scene);
   basinInnerBand.position.set(13,1.83,5);basinInnerBand.material=fountainEdge;
   // Stone courses, voussoirs and buttresses give the basin real architectural weight.
   for(let course=0;course<2;course++) {
-    const band=MeshBuilder.CreateTorus("fountain-basin-carved-course",{diameter:14.52-course*.16,thickness:.13,tessellation:64},scene);
+    const band=MeshBuilder.CreateTorus("fountain-basin-carved-course",{diameter:14.52-course*.16,thickness:.13,tessellation:36},scene);
     band.position.set(13,1.10+course*.48,5);band.material=course?fountainEdge:fountainShadow;
   }
   for(let i=0;i<16;i++) {
@@ -1358,13 +1601,13 @@ export async function createRoyalCity(engine, canvas) {
   cylinder(scene,"fountain-upper-water",[13,4.84,5],4.15,.10,fountainWater,48);
   const upperRim=MeshBuilder.CreateTorus("fountain-upper-rim",{diameter:4.8,thickness:.16,tessellation:48},scene);
   upperRim.position.set(13,4.83,5);upperRim.material=fountainEdge;
-  const lowerRipple=MeshBuilder.CreateTorus("fountain-lower-ripple",{diameter:8.4,thickness:.045,tessellation:64},scene);
+  const lowerRipple=MeshBuilder.CreateTorus("fountain-lower-ripple",{diameter:8.4,thickness:.045,tessellation:36},scene);
   lowerRipple.position.set(13,1.84,5);lowerRipple.material=mat(scene,"fountain-water-glint",new Color3(.65,.84,.86),.12,.18);
   // A dignified stone guardian, rather than a plain gold mannequin, crowns the fountain.
   cylinder(scene,"guardian-footing",[13,5.12,5],2.0,.35,fountainMetal,16);
-  const statue=MeshBuilder.CreateSphere("emperor-statue-torso",{diameter:1.55,segments:24},scene);
+  const statue=MeshBuilder.CreateSphere("emperor-statue-torso",{diameter:1.55,segments:16},scene);
   statue.position.set(13,6.15,5);statue.scaling.set(1.05,1.55,.78);statue.material=fountainStone;
-  const head=MeshBuilder.CreateSphere("emperor-statue-head",{diameter:.72,segments:20},scene);
+  const head=MeshBuilder.CreateSphere("emperor-statue-head",{diameter:.72,segments:14},scene);
   head.position.set(13,7.38,5);head.material=fountainStone;
   const cloak=MeshBuilder.CreateCylinder("guardian-cloak",{diameterTop:1.15,diameterBottom:2.0,height:1.45,tessellation:12},scene);
   cloak.position.set(13,5.65,5);cloak.material=fountainStone;
@@ -1413,7 +1656,7 @@ export async function createRoyalCity(engine, canvas) {
     finial.position.set(13+Math.cos(a)*2.25,4.96,5+Math.sin(a)*2.25);finial.material=fountainMetal;
   }
   // A narrow mosaic band gives the upper bowl a distinct decorative identity.
-  const mosaic=MeshBuilder.CreateTorus("fountain-upper-bowl-mosaic",{diameter:4.58,thickness:.055,tessellation:64},scene);
+  const mosaic=MeshBuilder.CreateTorus("fountain-upper-bowl-mosaic",{diameter:4.58,thickness:.055,tessellation:36},scene);
   mosaic.position.set(13,4.48,5);mosaic.material=fountainMetal;
   // Crown the statue with a detailed laurel wreath and a small raised crest.
   for(let i=0;i<7;i++) {
@@ -1653,7 +1896,7 @@ export async function createRoyalCity(engine, canvas) {
     cylinder(scene,"avenue-gate-pillar-foot",[px,.48,-53],2.8,.9,mats.trim,24);
     box(scene,"avenue-gate-stone-pier",[px,4.45,-53],[2.0,8.0,2.0],mats.wall);
     box(scene,"avenue-gate-pier-cap",[px,8.65,-53],[2.7,.42,2.7],avenueGateGold);
-    const finial=MeshBuilder.CreateSphere("avenue-gate-pier-finial",{diameter:.62,segments:20},scene);
+    const finial=MeshBuilder.CreateSphere("avenue-gate-pier-finial",{diameter:.62,segments:12},scene);
     finial.position.set(px,9.15,-53);finial.material=avenueGateGold;
     // Open iron leaf, folded parallel to the road so carts and coaches can pass freely.
     for(let z=-56.6;z<=-49.4;z+=.72) {
@@ -1701,7 +1944,7 @@ export async function createRoyalCity(engine, canvas) {
       tendril.material=boundaryIvy;
       for(let leaf=0;leaf<11;leaf++) {
         const p=Vector3.Lerp(pathPts[Math.floor(leaf/2)],pathPts[Math.min(5,Math.floor(leaf/2)+1)],leaf%2?.72:.25);
-        const blade=MeshBuilder.CreateSphere("royal-wall-ivy-leaf",{diameter:.42,segments:10},scene);
+        const blade=MeshBuilder.CreateSphere("royal-wall-ivy-leaf",{diameter:.42,segments:7},scene);
         blade.position.set(p.x+(leaf%2?-.28:.28),p.y,p.z-.08);
         blade.scaling.set(.82,.42,.22);blade.rotation.z=(leaf%2?.55:-.55);blade.material=leaf%3?boundaryIvy:boundaryIvyLight;
       }
@@ -2039,7 +2282,7 @@ export async function createRoyalCity(engine, canvas) {
     const a=i*Math.PI*2/12;
     box(scene,"palace-dome-drum-window",[Math.cos(a)*5.45,42.4,-72+Math.sin(a)*5.45],[1,2.6,.15],palaceGlass);
   }
-  const centralDome=MeshBuilder.CreateSphere("palace-central-dome",{diameter:17,segments:24},scene);
+  const centralDome=MeshBuilder.CreateSphere("palace-central-dome",{diameter:17,segments:20},scene);
   centralDome.position.set(0,48,-72);centralDome.scaling.y=1.05;centralDome.material=palaceBlue;
   const domeFinial=MeshBuilder.CreateCylinder("palace-central-dome-finial",{diameterTop:0,diameterBottom:1,height:5,tessellation:12},scene);
   domeFinial.position.set(0,58,-72);domeFinial.material=palaceGold;
@@ -2321,7 +2564,7 @@ export async function createRoyalCity(engine, canvas) {
     box(scene,"state-ballroom-pilaster-base",[side*21.1,15.8,z],[.9,.52,1.55],palaceIvory);
   }
   for(let x=-16;x<=16;x+=8) {
-    const wallMedallion=MeshBuilder.CreateTorus("state-ballroom-wall-medallion",{diameter:2.2,thickness:.13,tessellation:64},scene);
+    const wallMedallion=MeshBuilder.CreateTorus("state-ballroom-wall-medallion",{diameter:2.2,thickness:.13,tessellation:36},scene);
     wallMedallion.position.set(x,25.2,-182.42);wallMedallion.rotation.y=Math.PI/2;wallMedallion.material=ballroomGold;
   }
 
@@ -2425,7 +2668,7 @@ export async function createRoyalCity(engine, canvas) {
   const openHallCanopy=MeshBuilder.CreateCylinder("royal-lobby-chandelier-openHallCanopy",{diameter:1.35,height:.42,tessellation:24},scene);
   openHallCanopy.position.set(0,27.65,-148.5);openHallCanopy.material=openHallChandelierGold;
   for(const [diameter,y] of [[8.4,22.25],[6.0,21.45],[3.4,20.72]]) {
-    const ring=MeshBuilder.CreateTorus("royal-lobby-chandelier-ring",{diameter,thickness:.22,tessellation:64},scene);
+    const ring=MeshBuilder.CreateTorus("royal-lobby-chandelier-ring",{diameter,thickness:.22,tessellation:36},scene);
     ring.position.set(0,y,-148.5);ring.material=openHallChandelierGold;
   }
   for(let i=0;i<16;i++) {
@@ -2440,7 +2683,7 @@ export async function createRoyalCity(engine, canvas) {
     const openHallFlame=MeshBuilder.CreateSphere("royal-lobby-chandelier-openHallFlame",{diameter:.34,segments:16},scene);
     openHallFlame.position.set(x*4.8,23.9,-148.5+z*4.8);openHallFlame.material=openHallChandelierGlow;
   }
-  const openHallChandelierCore=MeshBuilder.CreateSphere("royal-lobby-chandelier-core",{diameter:1.0,segments:24},scene);
+  const openHallChandelierCore=MeshBuilder.CreateSphere("royal-lobby-chandelier-core",{diameter:1.0,segments:14},scene);
   openHallChandelierCore.position.set(0,21.45,-148.5);openHallChandelierCore.material=openHallChandelierGlow;
   // A brass-and-marble threshold bridges the last stair tread into the lobby floor.
   box(scene,"royal-lobby-entry-threshold",[0,8.69,-115.0],[13.8,.055,4.4],openHallLobbyTrim);
@@ -2555,7 +2798,7 @@ export async function createRoyalCity(engine, canvas) {
   cylinder(scene,"palace-turning-island-planter",[0,.72,-82],2.4,.28,mats.trim,24);
   for(let i=0;i<12;i++){
     const a=i*Math.PI/6;
-    const shrub=MeshBuilder.CreateSphere("palace-turning-island-shrub",{diameter:1.05,segments:32},scene);
+    const shrub=MeshBuilder.CreateSphere("palace-turning-island-shrub",{diameter:1.05,segments:12},scene);
     shrub.position.set(Math.cos(a)*1.55,1.18,-82+Math.sin(a)*1.55);shrub.scaling.y=.78;shrub.material=courtHedge;
   }
   for(const side of [-1,1]) {
@@ -2575,7 +2818,7 @@ export async function createRoyalCity(engine, canvas) {
         const bed=MeshBuilder.CreateBox("palace-court-shrub-island",{width:5.8,height:.34,depth:4.6},scene);
         bed.position.set(side*(16.0+row*7.2),.22,z);bed.material=courtGrass;
         for(let n=0;n<5;n++) {
-          const shrub=MeshBuilder.CreateSphere("palace-court-topiary",{diameter:.92,segments:32},scene);
+          const shrub=MeshBuilder.CreateSphere("palace-court-topiary",{diameter:.92,segments:12},scene);
           shrub.position.set(side*(14.1+row*7.2)+n*.92,.95,z+(n%2?-.55:.55));
           shrub.scaling.y=.82;shrub.material=courtHedge;
         }
@@ -3004,7 +3247,7 @@ export async function createRoyalCity(engine, canvas) {
     box(scene,"inner-rose-court-stone-border",[side*9.1,8.85,courtZ],[.7,.72,47],mats.trim);
     box(scene,"inner-rose-court-hedge-bed",[side*6.7,8.72,courtZ],[3.6,.22,40],gardenSoil);
     for(let z=-174;z<=-138;z+=6) {
-      const hedge=MeshBuilder.CreateSphere("inner-rose-court-clipped-hedge",{diameter:1.25,segments:24},scene);
+      const hedge=MeshBuilder.CreateSphere("inner-rose-court-clipped-hedge",{diameter:1.25,segments:12},scene);
       hedge.position.set(side*6.65,9.35,z);hedge.scaling.set(1.5,.78,1.0);hedge.material=gardenHedge;
       const urn=cylinder(scene,"inner-rose-court-stone-urn",[side*4.7,9.0,z],.82,.55,mats.trim,16);
       for(let flower=0;flower<3;flower++) {
@@ -3022,7 +3265,7 @@ export async function createRoyalCity(engine, canvas) {
           const petal=MeshBuilder.CreateRibbon("inner-court-urn-rose-petal",{pathArray:[left,right],sideOrientation:2},scene);
           petal.material=roseMats[(flower+side+3)%3];petals.push(petal);
         }
-        const merged=Mesh.MergeMeshes(petals,true,true,undefined,false,false);
+        const merged=mergeMeshesSafely(petals);
         if(merged)merged.material=roseMats[(flower+side+3)%3];
       }
     }
@@ -3115,10 +3358,10 @@ export async function createRoyalCity(engine, canvas) {
         petal.material=material;petal.isPickable=false;pieces.push(petal);
       }
     }
-    const flower=Mesh.MergeMeshes(pieces,true,true,undefined,false,false);
+    const flower=mergeMeshesSafely(pieces);
     if(flower){flower.name="garden-rose-layered-petals";flower.material=material;flower.isPickable=false;}
     // A rounded golden centre and five pointed sepals make the underside read as a rose.
-    const heart=MeshBuilder.CreateSphere("garden-rose-golden-heart",{diameter:radius*.24,segments:16},scene);
+    const heart=MeshBuilder.CreateSphere("garden-rose-golden-heart",{diameter:radius*.24,segments:8},scene);
     heart.position.copyFrom(center);heart.position.y+=radius*.19;heart.material=roseHeartMat;heart.isPickable=false;
     const sepals=[];
     for(let i=0;i<5;i++) {
@@ -3129,7 +3372,7 @@ export async function createRoyalCity(engine, canvas) {
       const sepal=MeshBuilder.CreateRibbon("garden-rose-sepal",{pathArray:[[base,mid.add(side),tip],[base,mid.subtract(side),tip]],sideOrientation:2},scene);
       sepal.material=stemMat;sepal.isPickable=false;sepals.push(sepal);
     }
-    const calyx=Mesh.MergeMeshes(sepals,true,true,undefined,false,false);
+    const calyx=mergeMeshesSafely(sepals);
     if(calyx){calyx.name="garden-rose-calyx";calyx.material=stemMat;calyx.isPickable=false;}
   }
   // One graceful rose arch keeps the garden open and airy.
@@ -3174,7 +3417,7 @@ export async function createRoyalCity(engine, canvas) {
   for(const side of [-1,1]) {
     box(scene,"rose-tunnel-garden-bed-edge",[side*4.25,8.75,courtZ],[.28,.42,42],mats.trim);
     for(let z=-174;z<=-138;z+=4) {
-      const shrub=MeshBuilder.CreateSphere("rose-tunnel-border-shrub",{diameter:.72,segments:20},scene);
+      const shrub=MeshBuilder.CreateSphere("rose-tunnel-border-shrub",{diameter:.72,segments:10},scene);
       shrub.position.set(side*4.45,9.18,z);shrub.scaling.y=.75;shrub.material=gardenHedge;
     }
   }
@@ -3205,7 +3448,7 @@ export async function createRoyalCity(engine, canvas) {
   let roseGardenBatchIndex=0;
   for(const [material,parts] of roseGardenBatches) {
     if(parts.length<2) continue;
-    const merged=Mesh.MergeMeshes(parts,true,true,undefined,false,false);
+    const merged=mergeMeshesSafely(parts);
     if(merged){merged.name="rose-garden-detail-batch-"+roseGardenBatchIndex++;merged.material=material;merged.isPickable=false;}
   }
 
@@ -3214,8 +3457,8 @@ export async function createRoyalCity(engine, canvas) {
   const keepPalaceExterior = name =>
     /^(palace-entry-step|palace-entry-step-nosing|palace-entry-stair-parapet|palace-entry-landing|palace-stair-lantern-|palace-carriage-|palace-court-|palace-turning-|palace-inner-rose-|rose-tunnel|inner-rose)/.test(name) ||
     name === "palace-carriage-drive";
-  const palaceBuildingNames = /^(citadel-|royal-keep-|palace-|royal-hall-|royal-throne-|royal-suite-|royal-conservatory-|royal-chapel-|royal-wall-relief|castle-tower|castle-spire|castle-roof-finial|keep-window-|keep-stone-|gate-|gatehouse-|royal-gate-|royal-crest-|state-ballroom-|erinvale-gate-standard|erinvale-national-standard)/;
-  for(const mesh of [...scene.meshes.slice(royalPalaceStartIndex)]) {
+  const palaceBuildingNames = /^(citadel-|royal-keep-|keep-corner-|keep-roof-gold-finial|keep-turret-window|keep-balcony-|keep-baluster|palace-|royal-hall-|royal-throne-|royal-suite-|royal-conservatory-|royal-chapel-|royal-wall-relief|castle-tower|castle-spire|castle-roof-finial|keep-window-|keep-stone-|gate-|gatehouse-|royal-gate-|royal-crest-|state-ballroom-|erinvale-gate-standard|erinvale-national-standard)/;
+  for(const mesh of [...scene.meshes]) {
     if(palaceBuildingNames.test(mesh.name) && !keepPalaceExterior(mesh.name)) mesh.dispose(false,false);
   }
   if(scene.metadata?.doorLeaves) {
@@ -3719,7 +3962,7 @@ export async function createRoyalCity(engine, canvas) {
   let libraryBatchIndex=0;
   for(const [material,parts] of libraryBatches) {
     if(parts.length<2)continue;
-    const merged=Mesh.MergeMeshes(parts,true,true,undefined,false,false);
+    const merged=mergeMeshesSafely(parts);
     if(merged) {
       merged.name="public-library-static-detail-batch-"+libraryBatchIndex++;
       merged.material=material;
@@ -3745,7 +3988,7 @@ export async function createRoyalCity(engine, canvas) {
   }
   const underGlow=mat(scene,"world-tree-island-underside-glow",new Color3(.44,.70,.55),.3,.12);
   underGlow.emissiveColor=new Color3(.16,.34,.22);
-  const islandHalo=MeshBuilder.CreateTorus("world-tree-floating-island-halo",{diameter:42,thickness:.24,tessellation:96},scene);
+  const islandHalo=MeshBuilder.CreateTorus("world-tree-floating-island-halo",{diameter:42,thickness:.24,tessellation:48},scene);
   islandHalo.position.set(treeX,17.7,treeZ);islandHalo.material=underGlow;
   const bark=mat(scene,"world-tree-bark",new Color3(.18,.115,.065),.96);
   const barkLight=mat(scene,"world-tree-bark-ridge",new Color3(.39,.27,.14),.9);
@@ -3780,7 +4023,7 @@ export async function createRoyalCity(engine, canvas) {
   const canopy=[];
   for(let i=0;i<190;i++) {
     const a=Math.random()*Math.PI*2,ring=7+Math.random()*19,y=treeLift+38+Math.random()*33;
-    const leaf=MeshBuilder.CreateSphere("world-tree-foliage",{diameter:3.5+Math.random()*4.2,segments:14},scene);
+    const leaf=MeshBuilder.CreateSphere("world-tree-foliage",{diameter:3.5+Math.random()*4.2,segments:10},scene);
     leaf.position.set(treeX+Math.cos(a)*ring,y,treeZ+Math.sin(a)*ring*.62);
     leaf.scaling.set(.95+Math.random()*.5,.78+Math.random()*.5,.9+Math.random()*.45);
     leaf.material=canopyMats[i%canopyMats.length];
@@ -3790,15 +4033,15 @@ export async function createRoyalCity(engine, canvas) {
   seedGlow.emissiveColor=new Color3(.42,.31,.10);
   for(let i=0;i<46;i++) {
     const a=Math.random()*Math.PI*2,ring=8+Math.random()*19;
-    const seed=MeshBuilder.CreateSphere("world-tree-luminous-seed",{diameter:.18+Math.random()*.24,segments:10},scene);
+    const seed=MeshBuilder.CreateSphere("world-tree-luminous-seed",{diameter:.18+Math.random()*.24,segments:6},scene);
     seed.position.set(treeX+Math.cos(a)*ring,treeLift+39+Math.random()*34,treeZ+Math.sin(a)*ring*.62);
     seed.material=seedGlow;
   }
   for(const y of [treeLift+31,treeLift+47,treeLift+64]) {
-    const halo=MeshBuilder.CreateTorus("world-tree-sacred-halo",{diameter:y===treeLift+31?25:39,thickness:.13,tessellation:96},scene);
+    const halo=MeshBuilder.CreateTorus("world-tree-sacred-halo",{diameter:y===treeLift+31?25:39,thickness:.13,tessellation:48},scene);
     halo.position.set(treeX,y,treeZ);halo.material=seedGlow;
   }
-  const rootRing=MeshBuilder.CreateTorus("world-tree-root-rune",{diameter:25,thickness:.13,tessellation:96},scene);
+  const rootRing=MeshBuilder.CreateTorus("world-tree-root-rune",{diameter:25,thickness:.13,tessellation:48},scene);
   rootRing.position.set(treeX,treeLift+.1,treeZ);rootRing.material=seedGlow;
   // Hanging roots and slender streams of sacred light make the island feel suspended.
   for(let i=0;i<12;i++) {
@@ -4052,9 +4295,9 @@ export async function createRoyalCity(engine, canvas) {
   box(scene,"imperial-hammam-marble-floor",[hammamX,.12,hammamZ],[35.2,.42,33.2],hammamIvory);
   box(scene,"imperial-hammam-floor-mosaic-field",[hammamX,.345,hammamZ],[28.4,.045,26.6],hammamTile);
   box(scene,"imperial-hammam-floor-mosaic-center",[hammamX,.38,hammamZ],[13.2,.035,13.2],hammamIvory);
-  const hammamFloorRosette=MeshBuilder.CreateTorus("imperial-hammam-floor-rosette",{diameter:10.8,thickness:.16,tessellation:64},scene);
+  const hammamFloorRosette=MeshBuilder.CreateTorus("imperial-hammam-floor-rosette",{diameter:10.8,thickness:.16,tessellation:36},scene);
   hammamFloorRosette.position.set(hammamX,.415,hammamZ);hammamFloorRosette.material=hammamGold;
-  const hammamFloorInner=MeshBuilder.CreateTorus("imperial-hammam-floor-inner-ring",{diameter:7.8,thickness:.09,tessellation:64},scene);
+  const hammamFloorInner=MeshBuilder.CreateTorus("imperial-hammam-floor-inner-ring",{diameter:7.8,thickness:.09,tessellation:36},scene);
   hammamFloorInner.position.set(hammamX,.42,hammamZ);hammamFloorInner.material=hammamIvory;
 
   const hammamWallY=11.0,hammamWallH=21.8;
@@ -4090,9 +4333,9 @@ export async function createRoyalCity(engine, canvas) {
   hammamGlass.specularPower=96;
   hammamGlass.alpha=.30;
   hammamGlass.backFaceCulling=false;
-  const hammamDome=MeshBuilder.CreateSphere("imperial-hammam-great-glass-dome",{diameter:23,segments:48,slice:.5},scene);
+  const hammamDome=MeshBuilder.CreateSphere("imperial-hammam-great-glass-dome",{diameter:23,segments:28,slice:.5},scene);
   hammamDome.position.set(hammamX,12.25,hammamZ);hammamDome.scaling.y=.78;hammamDome.material=hammamGlass;
-  const hammamDomeRim=MeshBuilder.CreateTorus("imperial-hammam-great-dome-rim",{diameter:22.7,thickness:.42,tessellation:80},scene);
+  const hammamDomeRim=MeshBuilder.CreateTorus("imperial-hammam-great-dome-rim",{diameter:22.7,thickness:.42,tessellation:40},scene);
   hammamDomeRim.position.set(hammamX,12.22,hammamZ);hammamDomeRim.material=hammamGold;
   for(let rib=0;rib<12;rib++) {
     const a=rib*Math.PI/6,points=[];
@@ -4217,7 +4460,7 @@ export async function createRoyalCity(engine, canvas) {
   }
   for(const [material,parts] of hammamMaterialGroups) {
     if(parts.length<2)continue;
-    const merged=Mesh.MergeMeshes(parts,true,true,undefined,false,false);
+    const merged=mergeMeshesSafely(parts);
     if(merged){merged.name="imperial-hammam-static-detail-batch";merged.material=material;merged.isPickable=false;}
   }
 
@@ -4366,7 +4609,7 @@ export async function createRoyalCity(engine, canvas) {
   // One shared high-detail sphere buffer for all steam wisps. Babylon instances
   // preserve every puff and its animation while avoiding 106 duplicate mesh
   // submissions/vertex-buffer allocations on mobile Safari.
-  const bathSteamSource=MeshBuilder.CreateSphere("imperial-bath-steam-shared-geometry",{diameter:1,segments:14},scene);
+  const bathSteamSource=MeshBuilder.CreateSphere("imperial-bath-steam-shared-geometry",{diameter:1,segments:10},scene);
   bathSteamSource.material=bathSteamMaterial;
   bathSteamSource.isVisible=false;
   bathSteamSource.isPickable=false;
@@ -4460,14 +4703,16 @@ export async function createRoyalCity(engine, canvas) {
     mesh.isPickable=false;
     return mesh;
   }
-  const bathActorSegments=isTouchDevice?48:72;
+  // Bath guests are seen up close, but a 48-segment sphere is ~10,000 triangles;
+  // 14/20 segments keep smooth silhouettes at a fraction of the cost.
+  const bathActorSegments=isTouchDevice?14:20;
   function makeBathGuest(x,y,z,pose="soaking",heading=0,phase=0) {
     const root=new TransformNode("imperial-bath-guest",scene);
     root.position.set(x,y,z);root.rotation.y=heading;
     const part=(name,pos,scale,material,kind="sphere")=>{
       // Bath guests are viewed at close range, so use a much finer mesh than
       // distant town NPCs: smooth silhouettes on faces, shoulders and limbs.
-      const mesh=sharedActorPrimitive(name,kind==="cylinder"?"cylinder":"sphere",kind==="cylinder"?48:bathActorSegments);
+      const mesh=sharedActorPrimitive(name,kind==="cylinder"?"cylinder":"sphere",kind==="cylinder"?16:bathActorSegments);
       mesh.parent=root;mesh.position.set(...pos);mesh.scaling.set(...scale);mesh.material=material;mesh.isPickable=false;return mesh;
     };
     const workingArms=[];
@@ -4509,7 +4754,13 @@ export async function createRoyalCity(engine, canvas) {
     const skin=phase%2?npcSkin:npcSkinLight;
     const hair=npcHair[Math.abs(Math.floor(phase*5))%npcHair.length];
     const part=(name,pos,size,material,kind="box")=>{
-      const mesh=sharedActorPrimitive(name,kind==="sphere"?"sphere":kind==="cylinder"?"cylinder":"box",kind==="sphere"?(isTouchDevice?24:48):kind==="cylinder"?(isTouchDevice?24:56):1);
+      // Size-aware tessellation: Babylon sphere triangle counts grow roughly
+      // quadratically with segments (24 -> ~2,700 tris), so eyes/noses/fingers
+      // must not share the torso's resolution. Silhouettes stay smooth because
+      // small parts are only ever seen small on screen.
+      const largest=Math.max(size[0],size[1],size[2]);
+      const sphereSegments=largest>=.5?(isTouchDevice?12:16):largest>=.25?(isTouchDevice?10:12):(isTouchDevice?6:8);
+      const mesh=sharedActorPrimitive(name,kind==="sphere"?"sphere":kind==="cylinder"?"cylinder":"box",kind==="sphere"?sphereSegments:kind==="cylinder"?(isTouchDevice?12:20):1);
       mesh.position.set(pos[0],pos[1],pos[2]);mesh.scaling.set(size[0],size[1],size[2]);
       mesh.material=material;mesh.parent=root;mesh.isPickable=false;return mesh;
     };
@@ -4626,7 +4877,7 @@ export async function createRoyalCity(engine, canvas) {
       }
       for(const [material,parts] of bodyGroups) {
         if(parts.length<2) continue;
-        const combined=Mesh.MergeMeshes(parts,true,true,undefined,false,false);
+        const combined=mergeMeshesSafely(parts);
         if(combined) {
           combined.name="npc-body-batched";
           combined.material=material;
@@ -4727,7 +4978,7 @@ export async function createRoyalCity(engine, canvas) {
   function makeMarketDog(x,z,scale,heading) {
     const dog=new TransformNode("market-dog",scene);dog.position.set(x,.02,z);dog.rotation.y=heading;dog.scaling.setAll(scale);
     const part=(name,p,size,material)=>{
-      const m=sharedActorPrimitive(name,"sphere",20);
+      const m=sharedActorPrimitive(name,"sphere",Math.max(size[0],size[1],size[2])>=.4?12:8);
       m.parent=dog;m.position.set(p[0],p[1],p[2]);m.scaling.set(size[0],size[1],size[2]);m.material=material;m.isPickable=false;return m;
     };
     part("market-dog-body",[0,.43,0],[.78,.48,.40],dogCoat);
@@ -5147,6 +5398,8 @@ export async function createRoyalCity(engine, canvas) {
   };
   const location=document.querySelector("#location-name");
   function getLocation(x,z) {
+    if(x>82&&x<100&&z>-21&&z<-2)return "ベルベット・ローズ — The Velvet Rose";
+    if(Math.abs(x)<11&&z<-9&&z>-42)return "王都の市場";
     if(x<-12&&z>0)return "銅鹿亭 — Copper Stag Tavern";
     if(x<-8&&z<-8&&z>-26)return "冒険者ギルド";
     if(x>10&&z<-5&&z>-29)return "王都の市場";
@@ -5157,6 +5410,46 @@ export async function createRoyalCity(engine, canvas) {
     if(z<-45)return "王城への大通り";
     if(Math.hypot(x-13,z-5)<16)return "皇帝の噴水広場";
     return "王都エリンヴェイル";
+  }
+
+  // ---- First quest: 街の記憶めぐり (Gathering the Town's Memories) ----
+  // A gentle walking tour that gives the districts a story: accept the job at
+  // the guild, then visit the market, fountain, library and tavern, reading a
+  // piece of the town's memory at each stop with the existing 調べる action.
+  const questStages=[
+    {x:-21,z:-16,r:10,objective:"冒険者ギルドで依頼を受ける",
+     memory:"ギルドの掲示板に新しい依頼書があった。「街の記憶を集めてほしい。市場、噴水、図書館、酒場——それぞれの場所に眠る物語を、旅人の目で確かめてきてくれ」。報酬は、街の人々の笑顔と銅鹿亭の一杯だそうだ。"},
+    {x:0,z:-19,r:10,objective:"王都の市場で人々の声を聞く",
+     memory:"市場の記憶：朝市は王都の心臓。崖上の城へ続く石段の材料も、世界樹の実のジャムも、ここを通って街に広がった。屋台の主が言う。「エリンヴェイルの朝は、焼きたてのパンと滝の音で始まるのさ」。"},
+    {x:13,z:5,r:14,objective:"皇帝の噴水広場で像を見上げる",
+     memory:"噴水の記憶：像の皇帝は、崖の上に城を築き、滝の水を街へ引いた建国の王。青い旗のコンパス紋は「どの方角から来た旅人も、ここでは迷わない」という約束の印だという。"},
+    {x:-52,z:-84,r:15,objective:"王立図書館で古い記録を読む",
+     memory:"図書館の記憶：最古の記録には、空に浮かぶ島と世界樹が描かれている。「樹の根は雲を掴み、島は風の通り道に留まる。エリンヴェイルは、天と地のあいだに結ばれた街である」。"},
+    {x:-21,z:6,r:10,objective:"銅鹿亭で依頼の報告をする",
+     memory:"銅鹿亭の記憶：旅人たちはここで物語を持ち寄り、また新しい物語を持って出ていく。女将が笑う。「あんたももう、この街の記憶の一部だよ」。——依頼完了！称号「街の記憶の語り部」を得た。"},
+  ];
+  let questStage=0;
+  try {
+    const saved=typeof localStorage!=="undefined"?Number(localStorage.getItem("erinvale-quest-stage")):0;
+    if(Number.isInteger(saved)&&saved>=0&&saved<=questStages.length)questStage=saved;
+  } catch { /* private mode etc: quest simply starts over */ }
+  const questHud=document.querySelector("#quest-objective");
+  function updateQuestHud() {
+    if(!questHud)return;
+    questHud.textContent=questStage<questStages.length
+      ?`✦ 街の記憶めぐり ${questStage}/${questStages.length} — ${questStages[questStage].objective}（近づいて「調べる」）`
+      :"✦ 街の記憶めぐり 完了 — 称号「街の記憶の語り部」。自由に街を歩いてみよう";
+  }
+  updateQuestHud();
+  function advanceQuestIfNear(px,pz) {
+    if(questStage>=questStages.length)return false;
+    const stage=questStages[questStage];
+    if(Math.hypot(px-stage.x,pz-stage.z)>stage.r)return false;
+    questStage++;
+    try { if(typeof localStorage!=="undefined")localStorage.setItem("erinvale-quest-stage",String(questStage)); } catch {}
+    updateQuestHud();
+    document.querySelector("#hint").textContent=stage.memory;
+    return true;
   }
   let seatedAt=null;
   let savedStandingY=1.72;
@@ -5170,6 +5463,7 @@ export async function createRoyalCity(engine, canvas) {
       document.querySelector("#hint").textContent="椅子から立ち上がった。";
       return;
     }
+    if(advanceQuestIfNear(px,pz))return;
     let nearestSeat=null,seatDistance=Infinity;
     for(const seat of librarySeats) {
       const d=Math.hypot(px-seat.x,pz-seat.z);
@@ -5219,7 +5513,10 @@ export async function createRoyalCity(engine, canvas) {
     else if(x>24.15&&x<35.85&&z>58.35&&z<66.05)message="湯船に浸かっている。湯気と水音に包まれ、ゆっくり身体を温めよう。";
     else if(x>11&&x<49&&z>35&&z<86)message="帝国浴場。岩のトンネルを抜けると、湯気に包まれた隠れ家的な温泉が広がる。";
     else if(z<-45)message="王城へ続く大門。街の喧騒が遠のき、王宮の静けさが近づいてくる。";
+    else if(x>82&&x<100&&z>-21&&z<-2)message="ベルベット・ローズ。看板のない館は、ランタンの灯りと薔薇の香りで知る人ぞ知る場所。静かな音楽と、旅の疲れをほどく時間が流れている。";
+    else if(z<-113)message="王宮の中。崖上の城から見下ろす街は、滝と世界樹と浮島に囲まれている。ここがエリンヴェイルの心臓部だ。";
     else if(x>34&&z>-3&&z<35)message="酒場通り。旅人や商人、冒険者たちが夜まで集う街の一角。";
+    else if(Math.abs(x)<11&&z<-9&&z>-42)message="王都の市場。果物や旅の道具、焼きたてのパンが並ぶ。青いコンパス旗の下では、どの方角から来た旅人も迷わない。";
     else if(x>10&&z<-5)message="市場の屋台。果物や旅の道具が並んでいる。";
     document.querySelector("#hint").textContent=message;
   }
@@ -5230,7 +5527,7 @@ export async function createRoyalCity(engine, canvas) {
     !mesh.isDisposed() && mesh.material===courtHedge && !mesh.parent
   );
   if(courtShrubMeshes.length>1) {
-    const courtShrubBatch=Mesh.MergeMeshes(courtShrubMeshes,true,true,undefined,false,false);
+    const courtShrubBatch=mergeMeshesSafely(courtShrubMeshes);
     if(courtShrubBatch) {courtShrubBatch.name="palace-court-high-detail-shrub-batch";courtShrubBatch.material=courtHedge;courtShrubBatch.isPickable=false;}
   }
 
@@ -5248,7 +5545,7 @@ export async function createRoyalCity(engine, canvas) {
   let guildBatchIndex = 0;
   for (const [material, parts] of guildBatches) {
     if (parts.length < 2) continue;
-    const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, false);
+    const merged = mergeMeshesSafely(parts);
     if (merged) {
       merged.name = "guild-static-batch-" + guildBatchIndex++;
       merged.material = material;
@@ -5269,7 +5566,7 @@ export async function createRoyalCity(engine, canvas) {
   let velvetRoseBatchIndex = 0;
   for (const [material, parts] of velvetRoseBatches) {
     if (parts.length < 2) continue;
-    const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, false);
+    const merged = mergeMeshesSafely(parts);
     if (merged) {
       merged.name = "velvet-rose-static-batch-" + velvetRoseBatchIndex++;
       merged.material = material;
@@ -5290,8 +5587,54 @@ export async function createRoyalCity(engine, canvas) {
   let marketBatchIndex=0;
   for(const [material,parts] of marketBatches) {
     if(parts.length<2)continue;
-    const merged=Mesh.MergeMeshes(parts,true,true,undefined,false,false);
+    const merged=mergeMeshesSafely(parts);
     if(merged){merged.name="market-detail-batch-"+marketBatchIndex++;merged.material=material;merged.isPickable=false;}
+  }
+
+  // General static batching: thousands of unparented props/building parts each
+  // cost a draw call. Merge them by material within 44 m district cells, so
+  // frustum/octree culling still skips whole districts while each visible
+  // district submits far fewer meshes. Animated, parented (doors, residents,
+  // carriage, birds), instanced, transparent and referenced meshes are left
+  // exactly as they are; geometry and materials are unchanged.
+  const shadowCasterNames = /facade-|side-wall-|rear-wall|roof-left|roof-right|ridge|corner-post|oak-barrel|old-tree-trunk|plaza-tree-trunk|world-tree-trunk|gatehouse-tower|castle-tower|street-lamp-post|market-post|emperor-statue/;
+  const animatedStaticNames = /steam|flame|royal-banner|sign-face|readable-face|pennant|standard/;
+  const canopyMeshes = new Set(canopy.map(item => item.mesh));
+  const staticBatches = new Map();
+  for (const mesh of [...scene.meshes]) {
+    if (mesh.parent || mesh.isDisposed() || !mesh.isEnabled() || !mesh.isVisible) continue;
+    if (mesh.isAnInstance || mesh.alwaysSelectAsActiveMesh) continue;
+    if (!mesh.geometry || !mesh.material || Array.isArray(mesh.material)) continue;
+    if (mesh.getTotalVertices() === 0) continue;
+    if (mesh === waterRing || mesh === basinInnerBand) continue;
+    if (canopyMeshes.has(mesh)) continue;
+    if (animatedStaticNames.test(mesh.name)) continue;
+    if (mesh.metadata && mesh.metadata.windPhase !== undefined) continue;
+    const material = mesh.material;
+    if (material.alpha !== undefined && material.alpha < 1) continue;
+    mesh.computeWorldMatrix(true);
+    const center = mesh.getBoundingInfo().boundingBox.centerWorld;
+    const cell = Math.floor((center.x + 132) / 44) + ":" + Math.floor((center.z + 220) / 44);
+    let byCell = staticBatches.get(material);
+    if (!byCell) { byCell = new Map(); staticBatches.set(material, byCell); }
+    const parts = byCell.get(cell) || [];
+    parts.push(mesh);
+    byCell.set(cell, parts);
+  }
+  let staticBatchIndex = 0;
+  for (const [material, byCell] of staticBatches) {
+    for (const parts of byCell.values()) {
+      if (parts.length < 2) continue;
+      const castsShadow = parts.some(mesh => shadowCasterNames.test(mesh.name));
+      const receivesShadow = parts.some(mesh => mesh.receiveShadows);
+      const merged = mergeMeshesSafely(parts);
+      if (merged) {
+        merged.name = (castsShadow ? "static-shadow-batch-" : "static-batch-") + staticBatchIndex++;
+        merged.material = material;
+        merged.isPickable = false;
+        merged.receiveShadows = receivesShadow;
+      }
+    }
   }
 
   // iPhone emergency profile: the bath's layered transparent steam and
@@ -5317,9 +5660,8 @@ export async function createRoyalCity(engine, canvas) {
   // work for distant and off-screen districts.
   scene.createOrUpdateSelectionOctree(64, 2);
 
-  const shadowNames = /facade-|side-wall-|rear-wall|roof-left|roof-right|ridge|corner-post|oak-barrel|old-tree-trunk|plaza-tree-trunk|world-tree-trunk|gatehouse-tower|castle-tower|street-lamp-post|market-post|emperor-statue/;
   if(shadow) for (const mesh of scene.meshes) {
-    if (shadowNames.test(mesh.name)) shadow.addShadowCaster(mesh, false);
+    if (shadowCasterNames.test(mesh.name) || mesh.name.startsWith("static-shadow-batch-")) shadow.addShadowCaster(mesh, false);
   }
 
   // Static world geometry never changes after construction. Freeze its world
