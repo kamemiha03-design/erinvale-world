@@ -2,6 +2,7 @@ import {
   UniversalCamera, Color3, Color4, DirectionalLight, HemisphericLight, PointLight,
   Mesh, MeshBuilder, PBRMaterial, Scene, ShadowGenerator, StandardMaterial, TransformNode,
   DynamicTexture, Texture, Vector3, Curve3, Animation, Scalar, ImageProcessingConfiguration,
+  Quaternion, VertexData,
 } from "@babylonjs/core";
 import { DefaultRenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader.js";
@@ -6804,32 +6805,528 @@ export async function createRoyalCity(engine, canvas) {
     makeTownsperson(-14,-145,"adventurer",91.3,Math.PI/2,false);
     makeTownsperson(14,-152,"maid",92.4,-Math.PI/2,false);
   };
+  // ---- Velvet Rose heroines -------------------------------------------------
+  // The six named ladies are built by a dedicated high-detail builder instead
+  // of the shared townsfolk path (whose touch-device faces were 6-segment
+  // spheres with primitive eyes/lips stuck on -- the "doll face" look).
+  // Faces are painted at 1024px on canvas (big gradient irises, lashes,
+  // blush, glossy lips) and wrapped on a curved patch that hugs a
+  // 28-segment, jaw-tapered head; hair and gowns use lathe profiles and
+  // 28-44 segment parts. Only these six characters pay the polygon cost;
+  // every other resident keeps the light shared geometry.
+  const ladyTextureCache=new Map();
+  const cssColor=(c,scale=1)=>`rgb(${Math.min(255,Math.round(c.r*255*scale))},${Math.min(255,Math.round(c.g*255*scale))},${Math.min(255,Math.round(c.b*255*scale))})`;
+  function ladyFaceTexture(key,face){
+    const cacheKey="face:"+key;
+    if(ladyTextureCache.has(cacheKey))return ladyTextureCache.get(cacheKey);
+    const S=1024;
+    const tex=new DynamicTexture("velvet-lady-face-"+key,{width:S,height:S},scene,true);
+    tex.anisotropicFilteringLevel=16;
+    const ctx=tex.getContext();
+    // Skin base with a soft centre highlight and shaded edges/jaw so the
+    // patch blends into the 3D head instead of looking like a sticker.
+    const base=ctx.createLinearGradient(0,0,0,S);
+    base.addColorStop(0,face.skin[0]);base.addColorStop(.55,face.skin[1]);base.addColorStop(1,face.skin[2]);
+    ctx.fillStyle=base;ctx.fillRect(0,0,S,S);
+    let glow=ctx.createRadialGradient(S*.5,S*.42,60,S*.5,S*.42,560);
+    glow.addColorStop(0,"rgba(255,246,232,.34)");glow.addColorStop(1,"rgba(255,246,232,0)");
+    ctx.fillStyle=glow;ctx.fillRect(0,0,S,S);
+    for(const side of [-1,1]){
+      const edge=ctx.createLinearGradient(side<0?0:S,0,side<0?S*.22:S*.78,0);
+      edge.addColorStop(0,"rgba(122,58,38,.30)");edge.addColorStop(1,"rgba(122,58,38,0)");
+      ctx.fillStyle=edge;ctx.fillRect(side<0?0:S*.78,0,S*.22,S);
+    }
+    const jaw=ctx.createLinearGradient(0,S*.80,0,S);
+    jaw.addColorStop(0,"rgba(122,58,38,0)");jaw.addColorStop(1,"rgba(122,58,38,.34)");
+    ctx.fillStyle=jaw;ctx.fillRect(0,S*.80,S,S*.20);
+    // Eyeshadow wash and blush.
+    for(const side of [-1,1]){
+      const cx=S*.5+side*S*.16,cy=S*.425;
+      const shadow=ctx.createRadialGradient(cx,cy-58,10,cx,cy-58,150);
+      shadow.addColorStop(0,face.shadow);shadow.addColorStop(1,"rgba(0,0,0,0)");
+      ctx.fillStyle=shadow;
+      ctx.beginPath();ctx.ellipse(cx,cy-52,132,86,side*-.12,0,Math.PI*2);ctx.fill();
+      const blush=ctx.createRadialGradient(S*.5+side*S*.23,S*.64,8,S*.5+side*S*.23,S*.64,118);
+      blush.addColorStop(0,`rgba(244,120,130,${.34*face.blush})`);blush.addColorStop(1,"rgba(244,120,130,0)");
+      ctx.fillStyle=blush;
+      ctx.beginPath();ctx.ellipse(S*.5+side*S*.23,S*.64,104,58,side*.25,0,Math.PI*2);ctx.fill();
+    }
+    // Nose: soft bridge shading, highlight and nostrils (no hard outline).
+    ctx.lineCap="round";
+    ctx.strokeStyle="rgba(166,92,62,.38)";ctx.lineWidth=11;
+    ctx.beginPath();ctx.moveTo(S*.488,S*.46);ctx.quadraticCurveTo(S*.478,S*.56,S*.484,S*.605);ctx.stroke();
+    ctx.strokeStyle="rgba(255,250,240,.55)";ctx.lineWidth=9;
+    ctx.beginPath();ctx.moveTo(S*.505,S*.46);ctx.quadraticCurveTo(S*.5,S*.555,S*.502,S*.598);ctx.stroke();
+    ctx.fillStyle="rgba(140,70,48,.42)";
+    for(const side of [-1,1]){ctx.beginPath();ctx.ellipse(S*.5+side*25,S*.62,12,7,side*.4,0,Math.PI*2);ctx.fill();}
+    const noseShade=ctx.createRadialGradient(S*.5,S*.605,4,S*.5,S*.605,58);
+    noseShade.addColorStop(0,"rgba(150,78,52,.26)");noseShade.addColorStop(1,"rgba(150,78,52,0)");
+    ctx.fillStyle=noseShade;ctx.beginPath();ctx.ellipse(S*.5,S*.625,54,24,0,0,Math.PI*2);ctx.fill();
+    // Eyes: almond white, large gradient iris, thick tapered lash line.
+    const drawEye=(side)=>{
+      const cx=S*.5+side*S*.16,cy=S*.425,w=74,h=50*face.open;
+      const innerX=cx-side*w,outerX=cx+side*(w+8);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(innerX,cy-2);
+      ctx.quadraticCurveTo(cx-side*18,cy-h-20,outerX,cy-10);
+      ctx.quadraticCurveTo(cx+side*10,cy+h*.72,innerX,cy-2);
+      ctx.closePath();
+      const white=ctx.createLinearGradient(0,cy-h,0,cy+h);
+      white.addColorStop(0,"#e9d9d2");white.addColorStop(.45,"#fffaf4");white.addColorStop(1,"#f3ddd4");
+      ctx.fillStyle=white;ctx.fill();
+      ctx.clip();
+      const iris=ctx.createRadialGradient(cx,cy+16,6,cx,cy,58);
+      iris.addColorStop(0,face.eye[2]);iris.addColorStop(.45,face.eye[1]);iris.addColorStop(.85,face.eye[0]);iris.addColorStop(1,"#140a10");
+      ctx.fillStyle=iris;
+      ctx.beginPath();ctx.arc(cx,cy+2,48,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle="rgba(16,6,12,.85)";ctx.lineWidth=6;
+      ctx.beginPath();ctx.arc(cx,cy+2,47,0,Math.PI*2);ctx.stroke();
+      // Iris fibres.
+      ctx.strokeStyle="rgba(255,255,255,.28)";ctx.lineWidth=3;
+      for(let i=0;i<14;i++){
+        const a=i/14*Math.PI*2;
+        ctx.beginPath();
+        ctx.moveTo(cx+Math.cos(a)*22,cy+2+Math.sin(a)*22);
+        ctx.lineTo(cx+Math.cos(a)*43,cy+2+Math.sin(a)*43);
+        ctx.stroke();
+      }
+      ctx.fillStyle="#12060c";
+      ctx.beginPath();ctx.arc(cx,cy+2,21,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,.96)";
+      ctx.beginPath();ctx.arc(cx-16,cy-17,13,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,.75)";
+      ctx.beginPath();ctx.arc(cx+19,cy+20,7,0,Math.PI*2);ctx.fill();
+      const lidShade=ctx.createLinearGradient(0,cy-h-20,0,cy+6);
+      lidShade.addColorStop(0,"rgba(70,24,40,.42)");lidShade.addColorStop(1,"rgba(70,24,40,0)");
+      ctx.fillStyle=lidShade;ctx.fillRect(cx-w-16,cy-h-30,(w+16)*2,h+36);
+      ctx.restore();
+      // Upper lash line with a wing, lower lashes, eyelid crease.
+      ctx.strokeStyle="#1d0c14";ctx.lineCap="round";
+      ctx.lineWidth=15;
+      ctx.beginPath();
+      ctx.moveTo(innerX,cy-2);
+      ctx.quadraticCurveTo(cx-side*18,cy-h-22,outerX,cy-10);
+      ctx.stroke();
+      ctx.lineWidth=13;
+      ctx.beginPath();ctx.moveTo(outerX,cy-10);ctx.quadraticCurveTo(outerX+side*22,cy-18,outerX+side*32,cy-26);ctx.stroke();
+      ctx.strokeStyle="rgba(40,14,24,.55)";ctx.lineWidth=6;
+      ctx.beginPath();
+      ctx.moveTo(innerX+side*8,cy+16);
+      ctx.quadraticCurveTo(cx,cy+h*.78,outerX-side*10,cy+2);
+      ctx.stroke();
+      ctx.lineWidth=5;
+      for(let i=0;i<4;i++){
+        const lx=cx+side*(18+i*20),ly=cy+h*.58-i*5;
+        ctx.beginPath();ctx.moveTo(lx,ly);ctx.lineTo(lx+side*5,ly+15);ctx.stroke();
+      }
+      ctx.strokeStyle="rgba(120,52,66,.42)";ctx.lineWidth=7;
+      ctx.beginPath();
+      ctx.moveTo(innerX+side*14,cy-h*.72);
+      ctx.quadraticCurveTo(cx,cy-h-58,outerX-side*16,cy-h*.62);
+      ctx.stroke();
+      ctx.fillStyle="rgba(238,150,150,.8)";
+      ctx.beginPath();ctx.ellipse(innerX+side*4,cy+10,10,7,0,0,Math.PI*2);ctx.fill();
+    };
+    drawEye(-1);drawEye(1);
+    // Brows: soft tapered arcs.
+    for(const side of [-1,1]){
+      const cx=S*.5+side*S*.16,cy=S*.305;
+      ctx.strokeStyle=face.brow;ctx.lineCap="round";
+      ctx.globalAlpha=.88;ctx.lineWidth=11;
+      ctx.beginPath();
+      ctx.moveTo(cx-side*68,cy+4);
+      ctx.quadraticCurveTo(cx-side*4,cy-22,cx+side*72,cy+0);
+      ctx.stroke();
+      ctx.globalAlpha=.5;ctx.lineWidth=8;
+      ctx.beginPath();
+      ctx.moveTo(cx-side*68,cy+12);
+      ctx.quadraticCurveTo(cx-side*4,cy-14,cx+side*72,cy+8);
+      ctx.stroke();
+      ctx.globalAlpha=1;
+    }
+    // Glossy full lips with a gentle smile.
+    const lipY=S*.765,lipW=64,cornerY=lipY-6-face.smile*12;
+    const lipGrad=ctx.createLinearGradient(0,lipY-42,0,lipY+58);
+    lipGrad.addColorStop(0,face.lip[0]);lipGrad.addColorStop(.48,face.lip[1]);lipGrad.addColorStop(1,face.lip[2]);
+    ctx.fillStyle=lipGrad;
+    ctx.beginPath();
+    ctx.moveTo(S*.5-lipW,cornerY);
+    ctx.quadraticCurveTo(S*.5-38,lipY-34,S*.5-12,lipY-24);
+    ctx.quadraticCurveTo(S*.5,lipY-31,S*.5+12,lipY-24);
+    ctx.quadraticCurveTo(S*.5+38,lipY-34,S*.5+lipW,cornerY);
+    ctx.quadraticCurveTo(S*.5+40,lipY+44,S*.5,lipY+46);
+    ctx.quadraticCurveTo(S*.5-40,lipY+44,S*.5-lipW,cornerY);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle="rgba(90,10,26,.72)";ctx.lineWidth=7;ctx.lineCap="round";
+    ctx.beginPath();
+    ctx.moveTo(S*.5-lipW+4,cornerY+2);
+    ctx.quadraticCurveTo(S*.5,lipY+8+face.smile*8,S*.5+lipW-4,cornerY+2);
+    ctx.stroke();
+    ctx.fillStyle="rgba(255,255,255,.42)";
+    ctx.beginPath();ctx.ellipse(S*.5-8,lipY+26,30,10,-.08,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,.30)";
+    ctx.beginPath();ctx.ellipse(S*.5+30,lipY-22,20,7,.25,0,Math.PI*2);ctx.fill();
+    const lipShade=ctx.createRadialGradient(S*.5,lipY+86,4,S*.5,lipY+86,66);
+    lipShade.addColorStop(0,"rgba(150,78,52,.24)");lipShade.addColorStop(1,"rgba(150,78,52,0)");
+    ctx.fillStyle=lipShade;ctx.beginPath();ctx.ellipse(S*.5,lipY+86,66,24,0,0,Math.PI*2);ctx.fill();
+    if(face.mole){
+      ctx.fillStyle="rgba(52,24,20,.92)";
+      ctx.beginPath();ctx.arc(S*.5+face.mole*100,S*.725,7,0,Math.PI*2);ctx.fill();
+    }
+    tex.update(false);
+    ladyTextureCache.set(cacheKey,tex);
+    return tex;
+  }
+  function ladyHairTexture(color){
+    const cacheKey="hair:"+cssColor(color);
+    if(ladyTextureCache.has(cacheKey))return ladyTextureCache.get(cacheKey);
+    const S=512;
+    const tex=new DynamicTexture("velvet-lady-hair-strands-"+cacheKey.slice(5),{width:S,height:S},scene,true);
+    tex.anisotropicFilteringLevel=16;
+    tex.wrapU=Texture.WRAP_ADDRESSMODE;tex.wrapV=Texture.WRAP_ADDRESSMODE;
+    const ctx=tex.getContext();
+    ctx.fillStyle=cssColor(color);ctx.fillRect(0,0,S,S);
+    let seed=987654;
+    const rand=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+    for(let i=0;i<340;i++){
+      const x=rand()*S,light=rand()>.42;
+      ctx.strokeStyle=cssColor(color,light?1.55+rand()*.8:.45+rand()*.3);
+      ctx.globalAlpha=.16+rand()*.3;
+      ctx.lineWidth=1+rand()*2.6;
+      ctx.beginPath();ctx.moveTo(x,-10);
+      ctx.bezierCurveTo(x+(rand()*36-18),S*.33,x+(rand()*36-18),S*.66,x+(rand()*28-14),S+10);
+      ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+    const sheen=ctx.createLinearGradient(0,S*.16,0,S*.46);
+    sheen.addColorStop(0,"rgba(255,244,220,0)");sheen.addColorStop(.5,"rgba(255,244,220,.20)");sheen.addColorStop(1,"rgba(255,244,220,0)");
+    ctx.fillStyle=sheen;ctx.fillRect(0,S*.16,S,S*.30);
+    tex.update(false);
+    ladyTextureCache.set(cacheKey,tex);
+    return tex;
+  }
+  function ladyFoldTexture(){
+    if(ladyTextureCache.has("fold"))return ladyTextureCache.get("fold");
+    const S=512;
+    const tex=new DynamicTexture("velvet-lady-gown-folds",{width:S,height:S},scene,true);
+    tex.anisotropicFilteringLevel=16;
+    tex.wrapU=Texture.WRAP_ADDRESSMODE;tex.wrapV=Texture.WRAP_ADDRESSMODE;
+    tex.uScale=7;
+    const ctx=tex.getContext();
+    for(let x=0;x<S;x++){
+      const shade=.72+.34*(.5+.5*Math.sin(x/S*Math.PI*2*3));
+      const v=Math.round(255*Math.min(1,shade));
+      ctx.fillStyle=`rgb(${v},${v},${v})`;ctx.fillRect(x,0,1,S);
+    }
+    let seed=24680;
+    const rand=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+    ctx.fillStyle="rgba(255,236,190,.55)";
+    for(let i=0;i<260;i++)ctx.fillRect(rand()*S,rand()*S,2,2);
+    tex.update(false);
+    ladyTextureCache.set("fold",tex);
+    return tex;
+  }
+  function makeVelvetLady(lady){
+    const style=lady.style,face=style.face,seated=!!lady.seated;
+    const key=String(Math.round(lady.phase*10));
+    const root=new TransformNode("velvet-lady-"+key,scene);
+    const parts=[];
+    const add=(mesh,material)=>{
+      mesh.parent=root;mesh.material=material;mesh.isPickable=false;mesh.receiveShadows=true;
+      parts.push(mesh);return mesh;
+    };
+    const sph=(name,pos,size,material,seg=12,rot=null)=>{
+      const mesh=MeshBuilder.CreateSphere(name,{diameter:1,segments:seg},scene);
+      mesh.position.set(pos[0],pos[1],pos[2]);mesh.scaling.set(size[0],size[1],size[2]);
+      if(rot)mesh.rotation.set(rot[0],rot[1],rot[2]);
+      return add(mesh,material);
+    };
+    const cyl=(name,pos,dTop,dBottom,height,material,tess=28,rot=null)=>{
+      const mesh=MeshBuilder.CreateCylinder(name,{diameterTop:dTop,diameterBottom:dBottom,height,tessellation:tess},scene);
+      mesh.position.set(pos[0],pos[1],pos[2]);
+      if(rot)mesh.rotation.set(rot[0],rot[1],rot[2]);
+      return add(mesh,material);
+    };
+    const limb=(name,from,to,r0,r1,material)=>{
+      const a=new Vector3(from[0],from[1],from[2]),b=new Vector3(to[0],to[1],to[2]);
+      const dir=b.subtract(a),len=dir.length();
+      const mesh=MeshBuilder.CreateCylinder(name,{diameterTop:r1*2,diameterBottom:r0*2,height:len,tessellation:24},scene);
+      mesh.position.copyFrom(a.add(b).scale(.5));
+      mesh.rotationQuaternion=Quaternion.FromUnitVectorsToRef(Vector3.Up(),dir.normalize(),new Quaternion());
+      return add(mesh,material);
+    };
+    const torus=(name,pos,diameter,thickness,material,rot=null,scale=null)=>{
+      const mesh=MeshBuilder.CreateTorus(name,{diameter,thickness,tessellation:24},scene);
+      mesh.position.set(pos[0],pos[1],pos[2]);
+      if(rot)mesh.rotation.set(rot[0],rot[1],rot[2]);
+      if(scale)mesh.scaling.set(scale[0],scale[1],scale[2]);
+      return add(mesh,material);
+    };
+    const lathe=(name,profile,material,scaleZ=1,posZ=0)=>{
+      const shape=profile.map(p=>new Vector3(p[0],p[1],0));
+      const mesh=MeshBuilder.CreateLathe(name,{shape,tessellation:44,cap:Mesh.CAP_ALL},scene);
+      mesh.position.z=posZ;mesh.scaling.z=scaleZ;
+      return add(mesh,material);
+    };
+    // Materials: painted face, strand-textured hair, pleated satin gown.
+    const skinMat=mat(scene,"velvet-lady-skin-"+key,Color3.FromHexString(face.skin[1]),.62);
+    const faceMat=mat(scene,"velvet-lady-face-mat-"+key,new Color3(1,1,1),.58);
+    faceMat.albedoTexture=ladyFaceTexture(key,face);
+    faceMat.emissiveTexture=faceMat.albedoTexture;
+    faceMat.emissiveColor=new Color3(.30,.30,.30);
+    faceMat.backFaceCulling=false;
+    const hairColor=style.hair.albedoColor;
+    const hairMat=mat(scene,"velvet-lady-hair-"+key,new Color3(1,1,1),.52);
+    hairMat.albedoTexture=ladyHairTexture(hairColor);
+    hairMat.emissiveTexture=hairMat.albedoTexture;
+    hairMat.emissiveColor=new Color3(.14,.14,.14);
+    const hairLightMat=mat(scene,"velvet-lady-hair-light-"+key,hairColor.scale(1.7),.5);
+    const dressMat=mat(scene,"velvet-lady-gown-"+key,style.dress.albedoColor.clone(),.34,.28);
+    dressMat.albedoTexture=ladyFoldTexture();
+    dressMat.emissiveColor=style.dress.albedoColor.scale(.10);
+    const gold=hostessGold,pearl=hostessPearl;
+    // Landmarks (seated ladies sit on the raised alcove settee).
+    const headY=seated?1.40:1.74,shY=seated?1.14:1.48,bustY=seated?1.02:1.36,waistY=seated?.80:1.14;
+    // Gown: lathe bodice + skirt for a smooth curved silhouette.
+    lathe("velvet-lady-bodice",[
+      [.168,waistY-.07],[.180,waistY+.04],[.202,bustY-.05],[.207,bustY+.05],[.186,shY-.045],[.152,shY+.02]
+    ],dressMat,.80);
+    for(const side of [-1,1])
+      sph("velvet-lady-bust",[side*.082,bustY+.01,-.095],[.165,.155,.135],dressMat,16);
+    torus("velvet-lady-neckline",[0,shY+.012,-.018],.30,.022,gold,[Math.PI/2,0,0],[1,.8,1]);
+    torus("velvet-lady-waistband",[0,waistY,0],.345,.030,gold,[Math.PI/2,0,0],[1,.8,1]);
+    const sash=MeshBuilder.CreateBox("velvet-lady-sash",{width:.11,height:.52,depth:.035},scene);
+    sash.position.set(.02,(waistY+bustY)/2,-.168);sash.rotation.z=.48;add(sash,gold);
+    if(seated){
+      lathe("velvet-lady-seated-skirt",[
+        [.175,waistY+.02],[.26,waistY-.18],[.36,waistY-.42],[.435,waistY-.68],[.46,-.02]
+      ],dressMat,.95,-.09);
+      torus("velvet-lady-hem",[0,.005,-.09],.92,.032,gold,[Math.PI/2,0,0],[1,.95,1]);
+      for(const side of [-1,1])
+        sph("velvet-lady-shoe",[side*.11,.015,-.52],[.09,.06,.21],dressMat,12);
+    }else if(style.skirt==="gown"){
+      lathe("velvet-lady-gown-skirt",[
+        [.175,waistY+.02],[.235,waistY-.22],[.325,waistY-.48],[.415,waistY-.78],[.475,waistY-1.02],[.50,.035]
+      ],dressMat,.87);
+      torus("velvet-lady-hem",[0,.055,0],.99,.034,gold,[Math.PI/2,0,0],[1,.87,1]);
+      sph("velvet-lady-train",[0,.07,.42],[.62,.14,.78],dressMat,16);
+    }else{
+      lathe("velvet-lady-column-skirt",[
+        [.175,waistY+.02],[.205,waistY-.25],[.235,waistY-.55],[.265,waistY-.85],[.285,.035]
+      ],dressMat,.86);
+      torus("velvet-lady-hem",[0,.055,0],.565,.03,gold,[Math.PI/2,0,0],[1,.86,1]);
+      const drape=sph("velvet-lady-overskirt",[.17,waistY-.34,-.13],[.30,.72,.10],dressMat,16);
+      drape.rotation.z=.15;
+    }
+    // Shoulders, neck, jewellery.
+    sph("velvet-lady-shoulders",[0,shY+.01,0],[.37,.175,.235],skinMat,16);
+    cyl("velvet-lady-neck",[0,(shY+headY)/2-.02,-.01],.082,.095,headY-shY-.06,skinMat,28);
+    cyl("velvet-lady-choker",[0,headY-.205,-.012],.115,.115,.038,gold,28);
+    sph("velvet-lady-choker-gem",[0,headY-.235,-.068],[.045,.06,.03],style.dress,10);
+    torus("velvet-lady-necklace",[0,shY+.035,-.045],.175,.009,gold,[1.18,0,0]);
+    sph("velvet-lady-pendant",[0,shY-.045,-.135],[.04,.055,.028],pearl,10);
+    // Arms: sleeveless gown, tapered limbs, graceful hands.
+    const propHand=seated?[.30,.86,-.42]:[.37,1.28,-.30];
+    for(const side of [-1,1]){
+      sph("velvet-lady-sleeve-cap",[side*.20,shY+.015,0],[.155,.14,.155],dressMat,14);
+      const elbow=side<0?[-.285,shY-.30,-.02]:[.285,shY-.28,-.06];
+      const wrist=side<0?[-.235,shY-.56,-.13]:propHand;
+      limb("velvet-lady-upper-arm",[side*.205,shY-.01,0],elbow,.054,.043,skinMat);
+      sph("velvet-lady-elbow",elbow,[.088,.088,.088],skinMat,12);
+      limb("velvet-lady-forearm",elbow,wrist,.041,.031,skinMat);
+      limb("velvet-lady-armlet",[side*.232,shY-.10,-.008],[side*.252,shY-.17,-.016],.058,.056,gold);
+      const hand=sph("velvet-lady-hand",[wrist[0],wrist[1]-.045,wrist[2]-.015],[.066,.13,.038],skinMat,12);
+      hand.rotation.x=-.35;hand.rotation.z=side*.15;
+      if(side<0)for(let f=0;f<4;f++)
+        limb("velvet-lady-finger",[wrist[0]-.024+f*.016,wrist[1]-.10,wrist[2]-.035],
+          [wrist[0]-.028+f*.018,wrist[1]-.175,wrist[2]-.055],.0095,.0065,skinMat);
+    }
+    // Held props, matched to the raised right hand.
+    const hx=propHand[0],hy=propHand[1]+.04,hz=propHand[2]-.04;
+    if(style.prop==="fan"){
+      for(let rib=0;rib<7;rib++){
+        const spread=(rib-3)*.26;
+        const blade=MeshBuilder.CreateBox("velvet-lady-fan-blade",{width:.075,height:.38,depth:.014},scene);
+        blade.position.set(hx+Math.sin(spread)*.18,hy+.17,hz);
+        blade.rotation.z=-spread;
+        add(blade,rib%2?gold:dressMat);
+      }
+      sph("velvet-lady-fan-pivot",[hx,hy,hz],[.055,.055,.045],gold,10);
+    }else if(style.prop==="glass"){
+      cyl("velvet-lady-glass-stem",[hx,hy+.06,hz],.02,.02,.17,pearl,16);
+      lathe("velvet-lady-glass-cup",[[.012,hy+.13],[.055,hy+.17],[.068,hy+.26],[.06,hy+.33]],gownMats.crimson,1,hz);
+      parts[parts.length-1].position.x=hx;
+      torus("velvet-lady-glass-rim",[hx,hy+.33,hz],.12,.012,gold,[Math.PI/2,0,0]);
+    }else if(style.prop==="rose"){
+      limb("velvet-lady-rose-stem",[hx,hy-.04,hz],[hx+.07,hy+.30,hz],.013,.010,npcCloth[2]);
+      for(let p=0;p<6;p++){
+        const a=p/6*Math.PI*2;
+        sph("velvet-lady-rose-petal",[hx+.07+Math.cos(a)*.045,hy+.34+Math.sin(a)*.03,hz+Math.sin(a)*.045],
+          [.075,.065,.075],gownMats.crimson,10);
+      }
+      sph("velvet-lady-rose-heart",[hx+.07,hy+.37,hz],[.07,.065,.07],gownMats.rose,10);
+      const leaf=sph("velvet-lady-rose-leaf",[hx-.045,hy+.14,hz],[.12,.04,.06],npcCloth[2],10);
+      leaf.rotation.z=.6;
+    }else if(style.prop==="tray"){
+      cyl("velvet-lady-tray",[hx,hy+.03,hz],.47,.47,.03,gold,44);
+      cyl("velvet-lady-tray-glass",[hx-.11,hy+.13,hz],.10,.07,.17,gownMats.crimson,24);
+      lathe("velvet-lady-tray-bottle",[[.055,hy+.05],[.058,hy+.22],[.022,hy+.30],[.022,hy+.38]],gownMats.violet,1,hz+.05);
+      parts[parts.length-1].position.x=hx+.13;
+    }
+    // Head: 44-segment sphere with a tapered jaw and soft cheeks.
+    const head=MeshBuilder.CreateSphere("velvet-lady-head",{diameter:1,segments:28},scene);
+    {
+      const pos=head.getVerticesData("position");
+      for(let i=0;i<pos.length;i+=3){
+        const yn=pos[i+1]*2;
+        if(yn<0){
+          const taper=1-.36*Math.pow(-yn,1.6);
+          pos[i]*=taper;
+          pos[i+2]*=pos[i+2]<0?1-.16*yn*yn:taper;
+        }else if(yn>.45){
+          pos[i]*=.965;
+        }
+        if(yn>-.4&&yn<.18)pos[i]*=1.045; // cheek softness
+      }
+      const normals=[];
+      VertexData.ComputeNormals(pos,head.getIndices(),normals);
+      head.updateVerticesData("position",pos);
+      head.updateVerticesData("normal",normals);
+    }
+    head.position.set(0,headY,0);head.scaling.set(.305,.365,.285);
+    add(head,skinMat);
+    sph("velvet-lady-nose",[0,headY-.045,-.143],[.036,.062,.042],skinMat,12);
+    for(const side of [-1,1]){
+      sph("velvet-lady-ear",[side*.148,headY-.01,-.005],[.045,.085,.06],skinMat,12);
+      cyl("velvet-lady-earring",[side*.158,headY-.085,-.01],.012,.012,.07,gold,12);
+      sph("velvet-lady-earring-drop",[side*.158,headY-.145,-.01],[.032,.05,.032],style.dress,10);
+    }
+    // Painted face on a curved patch hugging the head ellipsoid.
+    {
+      const cols=36,rows=26,positions=[],uvs=[],indices=[];
+      for(let r=0;r<=rows;r++){
+        const e=.94-(r/rows)*1.98;
+        for(let c=0;c<=cols;c++){
+          const a=-1+(c/cols)*2;
+          const taper=1-.30*Math.pow(Math.max(0,-Math.sin(e)),1.6);
+          positions.push(
+            .155*Math.sin(a)*Math.cos(e)*taper,
+            headY+.185*Math.sin(e),
+            -.147*Math.cos(a)*Math.cos(e)
+          );
+          uvs.push(c/cols,1-r/rows);
+        }
+      }
+      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+        const i=r*(cols+1)+c;
+        indices.push(i,i+cols+1,i+1,i+1,i+cols+1,i+cols+2);
+      }
+      const normals=[];
+      VertexData.ComputeNormals(positions,indices,normals);
+      const centre=(Math.floor(rows/2)*(cols+1)+Math.floor(cols/2))*3;
+      if(normals[centre+2]>0){ // ensure the patch faces forward (-Z)
+        for(let i=0;i<indices.length;i+=3){const t=indices[i+1];indices[i+1]=indices[i+2];indices[i+2]=t;}
+        VertexData.ComputeNormals(positions,indices,normals);
+      }
+      const patch=new Mesh("velvet-lady-face",scene);
+      const data=new VertexData();
+      data.positions=positions;data.indices=indices;data.normals=normals;data.uvs=uvs;
+      data.applyToMesh(patch);
+      add(patch,faceMat);
+    }
+    // Hair: strand-textured cap, bangs, layered locks, ornaments.
+    sph("velvet-lady-hair-cap",[0,headY+.075,.035],[.335,.34,.325],hairMat,16);
+    for(let b=-1;b<=1;b++){
+      const bang=sph("velvet-lady-bang",[b*.088,headY+.148,-.104],[.135,.105,.075],b===0?hairMat:hairLightMat,12);
+      bang.rotation.x=.32;bang.rotation.z=b*-.18;
+    }
+    const hairRose=(x,y,z,scale=1)=>{
+      for(let p=0;p<5;p++){
+        const a=p/5*Math.PI*2;
+        sph("velvet-lady-hair-rose-petal",[x+Math.cos(a)*.035*scale,y+Math.sin(a)*.03*scale,z],
+          [.055*scale,.05*scale,.04*scale],gownMats.crimson,10);
+      }
+      sph("velvet-lady-hair-rose-heart",[x,y,z-.015],[.04*scale,.04*scale,.035*scale],gownMats.rose,10);
+    };
+    if(style.hairStyle==="up"){
+      sph("velvet-lady-updo-sweep",[0,headY+.135,.055],[.32,.20,.31],hairMat,16);
+      sph("velvet-lady-updo-bun",[0,headY+.275,.105],[.235,.225,.235],hairMat,16);
+      torus("velvet-lady-braid",[0,headY+.255,.105],.245,.045,hairLightMat,[1.15,0,.25]);
+      for(const side of [-1,1]){
+        limb("velvet-lady-side-lock",[side*.148,headY+.09,-.055],[side*.168,headY-.30,-.04],.046,.016,hairMat);
+        limb("velvet-lady-nape-lock",[side*.10,headY+.02,.13],[side*.13,headY-.34,.10],.04,.014,hairLightMat);
+      }
+      const pin=cyl("velvet-lady-hairpin",[.15,headY+.30,.07],.014,.014,.32,gold,12);
+      pin.rotation.z=.7;
+      hairRose(.205,headY+.225,.01,1.1);
+      if(lady.name==="ヴェロニカ"){
+        torus("velvet-lady-tiara",[0,headY+.165,-.015],.27,.017,gold,[1.28,0,0]);
+        for(let g=-1;g<=1;g++)
+          sph("velvet-lady-tiara-gem",[g*.085,headY+.205-Math.abs(g)*.018,-.125],[.034,.045,.028],gownMats.crimson,10);
+      }
+    }else{
+      sph("velvet-lady-back-hair",[0,headY-.36,.145],[.315,.82,.19],hairMat,16);
+      cyl("velvet-lady-hair-ends",[0,headY-.82,.145],.20,.035,.24,hairMat,28);
+      for(const side of [-1,1]){
+        limb("velvet-lady-front-lock",[side*.148,headY+.09,-.06],[side*.172,headY-.52,-.055],.048,.015,hairMat);
+        if(style.hairStyle==="waves"){
+          for(let w=0;w<4;w++)
+            sph("velvet-lady-wave",[side*(.175+(w%2)*.028),headY-.20-w*.19,-.01+(w%2)*.05],
+              [.115,.20,.12],w%2?hairLightMat:hairMat,12);
+        }else{
+          limb("velvet-lady-side-mass",[side*.165,headY-.02,.05],[side*.185,headY-.68,.07],.062,.02,hairLightMat);
+        }
+      }
+      hairRose(-.185,headY+.13,-.07,1);
+    }
+    // Merge by material (face patch keeps its own) to keep draw calls low.
+    const groups=new Map();
+    for(const part of parts){
+      const group=groups.get(part.material)||[];
+      group.push(part);groups.set(part.material,group);
+    }
+    for(const [material,group] of groups){
+      if(group.length<2)continue;
+      const combined=mergeMeshesSafely(group);
+      if(combined){
+        combined.name="velvet-lady-batched";
+        combined.material=material;
+        combined.parent=root;
+        combined.isPickable=false;
+        combined.receiveShadows=true;
+      }
+    }
+    root.position.set(lady.x,0,lady.z);
+    root.rotation.y=lady.heading;
+    return root;
+  }
   // The Velvet Rose ladies: named, colour-coded evening gowns, distinct
   // hair and props, standing and seated poses. Shared by desktop and
   // mobile casts (the salon was empty of staff on phones before).
   const addVelvetLadies=()=>{
     const ladies=[
       {name:"ヴェロニカ",x:89.1,z:-15.9,heading:Math.PI,phase:101.1,upper:false,
-       style:{dress:gownMats.crimson,hair:ladyHairMats.raven,hairStyle:"up",skirt:"gown",prop:"fan"},
+       style:{dress:gownMats.crimson,hair:ladyHairMats.raven,hairStyle:"up",skirt:"gown",prop:"fan",face:{skin:["#f7dcc4","#f3cdaa","#e3ac84"],eye:["#5a2c08","#a86414","#e8b45a"],lip:["#8e1226","#c22440","#e86a7e"],shadow:"rgba(150,60,80,.34)",blush:.8,brow:"#2a1410",mole:1,smile:.5,open:1}},
        line:"女主人ヴェロニカ。深紅のドレスに扇子を携え、静かに微笑む。「ようこそ、ベルベット・ローズへ。今夜はどんな物語をお持ちかしら」"},
       {name:"セラフィーナ",x:95.6,z:-12.85,heading:Math.PI,phase:102.2,upper:false,seated:true,rootY:.59,
-       style:{dress:gownMats.violet,hair:ladyHairMats.auburn,hairStyle:"waves",skirt:"slim",prop:"glass"},
+       style:{dress:gownMats.violet,hair:ladyHairMats.auburn,hairStyle:"waves",skirt:"slim",prop:"glass",face:{skin:["#f9e2cc","#f5d2b2","#e6b28c"],eye:["#34104e","#6d2ea6","#b98ae8"],lip:["#9c2444","#cf4a68","#f08aa0"],shadow:"rgba(120,70,170,.32)",blush:1,brow:"#3a1c10",mole:0,smile:.85,open:1.05}},
        line:"セラフィーナ。紫のドレスでソファにくつろぎ、グラスを傾ける。「旅の話、聞かせて。遠い国の歌が好きなの」"},
       {name:"リリス",x:94.9,z:-8.4,heading:Math.PI-.45,phase:103.3,upper:false,
-       style:{dress:gownMats.noir,hair:ladyHairMats.raven,hairStyle:"long",skirt:"slim",prop:"rose"},
+       style:{dress:gownMats.noir,hair:ladyHairMats.raven,hairStyle:"long",skirt:"slim",prop:"rose",face:{skin:["#f6dbc2","#efc49e","#dda37c"],eye:["#4a0a12","#93182a","#e05a68"],lip:["#5e0a1e","#96122e","#c94a62"],shadow:"rgba(90,30,60,.40)",blush:.55,brow:"#180c0c",mole:-1,smile:.28,open:.92}},
        line:"リリス。黒と金のドレスに一輪の薔薇。「ピアノの音色が好きなら、今夜はいい席よ」"},
       {name:"オーロラ",x:86.7,z:-8.7,heading:Math.PI+.35,phase:104.4,upper:false,
-       style:{dress:gownMats.sapphire,hair:ladyHairMats.blonde,hairStyle:"up",skirt:"gown",prop:"tray"},
+       style:{dress:gownMats.sapphire,hair:ladyHairMats.blonde,hairStyle:"up",skirt:"gown",prop:"tray",face:{skin:["#fae6d0","#f7d8ba","#eab992"],eye:["#0d2c5e","#2060b8","#7ab8f0"],lip:["#b83a56","#e06884","#f6a4b4"],shadow:"rgba(90,130,200,.30)",blush:.9,brow:"#6a4420",mole:0,smile:.95,open:1.08}},
        line:"オーロラ。青のドレスでトレイを運ぶ。「お飲み物はいかが？　薔薇の香りのワインがおすすめよ」"},
       {name:"ミレーユ",x:90.4,z:-11.95,heading:Math.PI,phase:105.5,upper:true,rootY:4.57,
-       style:{dress:gownMats.emerald,hair:ladyHairMats.chestnut,hairStyle:"waves",skirt:"gown",prop:"fan"},
+       style:{dress:gownMats.emerald,hair:ladyHairMats.chestnut,hairStyle:"waves",skirt:"gown",prop:"fan",face:{skin:["#f7dfc6","#f2cfae","#e2ae86"],eye:["#0c3a26","#1c7a4e","#6fd0a0"],lip:["#a83a34","#d85e52","#f2947e"],shadow:"rgba(60,140,110,.30)",blush:.85,brow:"#2e1a0e",mole:1,smile:.68,open:1}},
        line:"ミレーユ。2階の回廊からサロンを見下ろす。「上から見る灯りは、星みたいで綺麗でしょう」"},
       {name:"カミーユ",x:87.7,z:-12.7,heading:Math.PI-.3,phase:106.6,upper:true,rootY:4.57,
-       style:{dress:gownMats.rose,hair:ladyHairMats.auburn,hairStyle:"long",skirt:"slim",prop:"glass"},
+       style:{dress:gownMats.rose,hair:ladyHairMats.auburn,hairStyle:"long",skirt:"slim",prop:"glass",face:{skin:["#f9e0c8","#f4d0ac","#e4ae84"],eye:["#3a2008","#7a4c16","#c99a4e"],lip:["#a02848","#d65070","#f28ca2"],shadow:"rgba(190,90,110,.32)",blush:1.15,brow:"#3c2012",mole:-1,smile:.78,open:1.04}},
        line:"カミーユ。ローズ・スイートのドレッサーの前で微笑む。「ここは静かで、よく眠れるのよ」"},
     ];
     for(const lady of ladies){
-      const root=makeTownsperson(lady.x,lady.z,"hostess",lady.phase,lady.heading,false,lady.seated?"seated":"standing",lady.style);
+      const root=makeVelvetLady(lady);
       if(lady.rootY!==undefined)root.position.y=lady.rootY;
       velvetLadies.push(lady);
     }

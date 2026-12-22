@@ -79,7 +79,7 @@ npm run build
   室内の `palace-entrance` / `palace-hall` / `palace-throne` /
   `palace-dining` / `palace-ballroom` / `palace-gallery` / `palace-prince` /
   `palace-princess` / `guild-inside` / `tavern` / `library` / `bakery` /
-  `apothecary` / `bath` / `velvet`、近景の `people` / `horse` / `yggdrasil`）
+  `apothecary` / `bath` / `velvet` / `velvet-suite` / `velvet-gallery`、近景の `velvet-face`（ヴェロニカの顔）/ `people` / `horse` / `yggdrasil`）
 
 iPhoneブラウザのリアルタイム3Dでは写実画そのままにはならないため、
 プロシージャルテクスチャの質感、光と霧と空の色、低ポリゴンの遠景
