@@ -174,13 +174,13 @@ function addAntiqueDoor(scene,name,x,y,z,width,height,mats,angle=0.98,axis="z") 
       const strap=box(scene,name+"-forged-iron-strap",[0,0,0],[leafW*.94,.105,.065],mats.gold);
       strap.parent=hinge;strap.position.set(localX,yy,-.19);
       for(let n=0;n<5;n++) {
-        const rivet=MeshBuilder.CreateSphere(name+"-iron-rivet",{diameter:.065,segments:8},scene);
+        const rivet=MeshBuilder.CreateSphere(name+"-iron-rivet",{diameter:.065,segments:5},scene);
         rivet.parent=hinge;rivet.position.set(localX-leafW*.39+n*leafW*.195,yy,-.235);rivet.material=mats.trim;
       }
     }
-    const handle=MeshBuilder.CreateTorus(name+"-ring-handle",{diameter:.24,thickness:.045,tessellation:20},scene);
+    const handle=MeshBuilder.CreateTorus(name+"-ring-handle",{diameter:.24,thickness:.045,tessellation:10},scene);
     handle.parent=hinge;handle.position.set(localX-side*.12,0,-.25);handle.rotation.x=Math.PI/2;handle.material=mats.gold;
-    const backplate=MeshBuilder.CreateCylinder(name+"-handle-backplate",{diameter:.32,height:.045,tessellation:16},scene);
+    const backplate=MeshBuilder.CreateCylinder(name+"-handle-backplate",{diameter:.32,height:.045,tessellation:10},scene);
     backplate.parent=hinge;backplate.position.set(localX-side*.12,.18,-.22);backplate.rotation.x=Math.PI/2;backplate.material=mats.gold;
     for(const yy of [-leafH*.42,leafH*.42]) {
       const hingeBar=box(scene,name+"-hinge-plate",[0,0,0],[.18,.42,.07],mats.gold);
@@ -197,7 +197,7 @@ function addAntiqueDoor(scene,name,x,y,z,width,height,mats,angle=0.98,axis="z") 
   box(scene,name+"-carved-stone-lintel",[x,y+height+.20,z],
     axis==="x"?[.72,.42,width+1]:[width+1,.42,.72],mats.trim);
   for(let i=0;i<7;i++) {
-    const rosette=MeshBuilder.CreateSphere(name+"-lintel-carving",{diameter:.11,segments:8},scene);
+    const rosette=MeshBuilder.CreateSphere(name+"-lintel-carving",{diameter:.11,segments:5},scene);
     rosette.position.set(x-width*.38+i*width*.127,y+height+.22,z-.39);rosette.scaling.y=.55;rosette.material=mats.gold;
   }
   const crest=MeshBuilder.CreateCylinder(name+"-door-crest",{diameter:Math.min(.82,width*.34),height:.14,tessellation:8},scene);
@@ -3334,260 +3334,502 @@ export async function createRoyalCity(engine, canvas) {
   box(scene,"royal-lobby-central-carpet",[0,8.70,-148.5],[5.4,.035,60],openHallCarpet);
   for(const side of [-1,1])box(scene,"royal-lobby-carpet-gilt-border",[side*2.82,8.725,-148.5],[.075,.025,59.6],openHallLobbyTrim);
   const openHallDeskWood=mat(scene,"royal-lobby-reception-walnut",new Color3(.25,.12,.065),.72);
-  for(const side of [-1,1]){box(scene,"royal-lobby-reception-desk",[side*9.2,9.35,-172.2],[6.4,1.35,1.45],openHallDeskWood);box(scene,"royal-lobby-reception-countertop",[side*9.2,10.08,-172.2],[6.7,.18,1.62],openHallLobbyTrim);}
-  // A classic imperial double staircase: two broad flights sweep inward and
-  // meet at one shared landing on the centre line of the upper gallery.
-  const openHallStairStone=mat(scene,"royal-lobby-stair-marble",new Color3(.72,.69,.62),.24,.08);
-  const openHallStairGold=mat(scene,"royal-lobby-stair-brass",new Color3(.82,.62,.29),.28,.78);
-  const openHallRailStone=mat(scene,"royal-lobby-balustrade-stone",new Color3(.83,.78,.67),.38,.12);
+  // ---- Royal palace interior, rebuilt as separate rooms ----
+  // The palace used to be one 54x69 m open hall with a throne at the far
+  // end and two curved flights sweeping the whole length of it, which read
+  // as a single strange room. It is now partitioned inside the same shell
+  // (x -27..27, z -113..-183.5, floor y=8.62, ceiling y=28.12):
+  //   * Entrance hall (centre, z -113..-140.5, double height): a symmetric
+  //     pair of straight stair flights flanks the central carpet and meets
+  //     at a shared landing / upper gallery overlooking the entrance.
+  //   * Great hall (centre, z -140.5..-164) and throne room behind it
+  //     (z -164..-183), following the palace floor plan the user sent:
+  //     entrance -> great hall -> throne room on the central axis, with
+  //     a musicians' balcony over the great hall reached from the landing.
+  //   * 1F side rooms: council room / chapel (front), audience room /
+  //     library (middle), ballroom / dining hall (rear).
+  //   * 2F royal residence over the front/middle side rooms: study /
+  //     salon (front), prince's room / princess's room (rear), reached
+  //     from the entrance side balconies. 3F and the basement from the
+  //     plan are future expansion.
+  // Mesh names use the royal-rooms- prefix: the shell reset further down
+  // disposes palace-* meshes, so nothing here may use that prefix.
   const openHallGalleryY=16.2;
-  box(scene,"royal-lobby-upper-gallery-floor",[0,16.18,-178.0],[40,.38,8.8],openHallStairStone);
-  // The two flights arrive together through this broad, unrailed central opening.
-  box(scene,"royal-lobby-double-stair-shared-landing",[0,16.20,-174.0],[10.2,.24,8.0],openHallStairStone);
-  // Protect the open atrium edge, but leave a generous 10-metre mouth for the stairs.
-  for(const [start,end] of [[-19,-5.1],[5.1,19]]) {
-    box(scene,"royal-lobby-upper-gallery-front-rail-section",[(start+end)/2,17.05,-173.62],[end-start,.22,.22],openHallStairGold);
-    for(let x=start+.25;x<end-.1;x+=.85)cylinder(scene,"royal-lobby-upper-gallery-baluster",[x,16.68,-173.62],.16,.78,openHallRailStone,12);
-  }
-  // A rear balustrade and side rails keep the upper level safely enclosed.
-  box(scene,"royal-lobby-upper-gallery-rear-rail",[0,17.05,-182.25],[39,.22,.22],openHallStairGold);
-  for(let x=-19;x<=19.01;x+=.95)cylinder(scene,"royal-lobby-upper-gallery-rear-baluster",[x,16.68,-182.25],.16,.78,openHallRailStone,12);
-  for(const side of [-1,1]){
-    box(scene,"royal-lobby-upper-gallery-side-rail",[side*19.55,17.05,-178],[.22,.22,8.5],openHallStairGold);
-    for(let z=-181.6;z<=-174.4;z+=.95)cylinder(scene,"royal-lobby-upper-gallery-side-baluster",[side*19.55,16.68,z],.16,.78,openHallRailStone,12);
-    const outerRailPath=[],steps=40;
-    for(let i=0;i<steps;i++){
-      const t=(i+.5)/steps,px=18*(1-t),pz=-132-39*t,py=openHallLobbyTop+7.58*t;
-      const nextT=Math.min(1,t+.01),nextX=18*(1-nextT),dx=side*(nextX-px),yaw=Math.atan2(dx,-.39);
-      const tread=box(scene,"royal-lobby-curved-stair-tread",[side*px,py,pz],[3.65,.22,1.22],openHallStairStone,{rotation:yaw});
-      tread.receiveShadows=true;
-      box(scene,"royal-lobby-curved-stair-gilt-nosing",[side*px,py+.12,pz-.02],[3.68,.055,1.25],openHallStairGold,{rotation:yaw});
-      if(i%2===0) {
-        const outerX=side*(px+1.88);
-        const post=cylinder(scene,"royal-lobby-stair-outer-baluster",[outerX,py+.49,pz],.14,.92,openHallRailStone,12);
-      }
-    }
-    const outerRail=[];
-    for(let i=0;i<=32;i++){
-      const t=i/32,px=18*(1-t),pz=-132-39*t,py=openHallLobbyTop+7.58*t+1.02;
-      outerRail.push(new Vector3(side*(px+1.88),py,pz));
-    }
-    const rail=MeshBuilder.CreateTube("royal-lobby-curved-stair-outer-handrail",{path:outerRail,radius:.105,tessellation:12},scene);
-    rail.material=openHallStairGold;
-    for(const t of [0,1]){
-      const px=18*(1-t),pz=-132-39*t,py=openHallLobbyTop+7.58*t;
-      cylinder(scene,"royal-lobby-stair-newel-base",[side*px,py+.25,pz],.72,.5,openHallStairGold,20);
-      cylinder(scene,"royal-lobby-stair-newel-finial",[side*px,py+1.18,pz],.34,.42,openHallStairGold,16);
-    }
-  }
-  // A single transverse balcony sits exactly between the outdoor stair and the red-carpet axis.
-  // Its centre stays open so visitors can continue straight from the stair to the carpet.
-  const openHallBalconyStone=mat(scene,"royal-entry-cross-balcony-white-stone",new Color3(.70,.64,.53),.34,.10);
-  const openHallBalconyGreen=mat(scene,"royal-entry-cross-balcony-green",new Color3(.12,.29,.14),.9);
-  const openHallBalconyRose=mat(scene,"royal-entry-cross-balcony-rose",new Color3(.78,.18,.28),.82);
-  const openHallBalconyCream=mat(scene,"royal-entry-cross-balcony-cream",new Color3(.94,.86,.70),.86);
-  const crossBalconyZ=-117.0;
-  box(scene,"royal-entry-cross-balcony-floor",[0,8.68,crossBalconyZ],[49.2,.22,6.8],openHallBalconyStone);
-  // The garden-facing edge keeps a light balustrade; the inner edge becomes a
-  // continuous white palace wall with a grand central double doorway.
-  for(const [start,end] of [[-24.3,-5.3],[5.3,24.3]]) {
-    box(scene,"royal-entry-cross-balcony-front-rail",[(start+end)/2,9.48,-113.65],[end-start,.22,.22],openHallStairGold);
-    for(let x=start+.28;x<end-.1;x+=.88)cylinder(scene,"royal-entry-cross-balcony-front-baluster",[x,9.06,-113.65],.14,.82,openHallRailStone,12);
-  }
-  const crossWallZ=-120.35, crossWallBase=8.79, crossWallHeight=8.55, crossDoorWidth=9.2;
-  const crossWallY=crossWallBase+crossWallHeight/2;
-  for(const [start,end] of [[-24.3,-crossDoorWidth/2-.35],[crossDoorWidth/2+.35,24.3]]) {
-    const width=end-start,center=(start+end)/2;
-    box(scene,"royal-entry-cross-balcony-inner-white-wall",[center,crossWallY,crossWallZ],[width,crossWallHeight,.72],openHallBalconyStone);
-    box(scene,"royal-entry-cross-balcony-inner-wall-baseboard",[center,9.02,crossWallZ-.39],[width,.34,.16],openHallLobbyTrim);
-    box(scene,"royal-entry-cross-balcony-inner-wall-cornice",[center,17.22,crossWallZ-.39],[width,.32,.22],openHallLobbyTrim);
-  }
-  // A generous opening leads directly into the chandelier hall.
-  addAntiqueDoor(scene,"royal-entry-chandelier-double-door",0,8.78,crossWallZ,crossDoorWidth,8.15,mats,0);
-  const crossDoorCrest=MeshBuilder.CreateCylinder("royal-entry-chandelier-door-crest",{diameter:1.45,height:.16,tessellation:24},scene);
-  crossDoorCrest.position.set(0,17.05,crossWallZ-.48);crossDoorCrest.rotation.x=Math.PI/2;crossDoorCrest.material=openHallLobbyTrim;
-  // End rails protect both exposed ends without closing the walkable cross-axis.
-  for(const side of [-1,1]) {
-    box(scene,"royal-entry-cross-balcony-end-rail",[side*24.45,9.48,crossBalconyZ],[.22,.22,6.45],openHallStairGold);
-    for(let z=-119.8;z<=-114.2;z+=.88)cylinder(scene,"royal-entry-cross-balcony-end-baluster",[side*24.45,9.06,z],.14,.82,openHallRailStone,12);
-    // Low flower troughs and climbing roses decorate the two wings.
-    box(scene,"royal-entry-cross-balcony-planter",[side*17.0,8.99,crossBalconyZ],[2.2,.58,4.8],openHallBalconyStone);
-    box(scene,"royal-entry-cross-balcony-soil",[side*17.0,9.30,crossBalconyZ],[1.95,.08,4.5],openHallDeskWood);
-    for(let j=0;j<7;j++) {
-      const z=crossBalconyZ-1.8+j*.6,x=side*(16.45+(j%2)*.42);
-      const stem=MeshBuilder.CreateTube("royal-entry-cross-balcony-rose-cane",{path:[new Vector3(x,9.34,z),new Vector3(x+side*.10,9.82,z),new Vector3(x,10.18,z)],radius:.025,tessellation:6},scene);
-      stem.material=openHallBalconyGreen;
-      addPetalBloom(scene,"royal-entry-cross-balcony-rose",new Vector3(x,10.20,z),.29,j%2?openHallBalconyRose:openHallBalconyCream,7);
-    }
-  }
-  const openHallPortraitMat=mat(scene,"royal-lobby-portrait-ground",new Color3(.16,.12,.10),.88);
-  for(const side of [-1,1])for(const z of [-165,-148.5,-132]){box(scene,"royal-lobby-portrait-frame",[side*26.32,18.2,z],[.22,4.3,3.0],openHallLobbyTrim);box(scene,"royal-lobby-portrait-canvas",[side*26.18,18.2,z],[.08,3.65,2.35],openHallPortraitMat);}
-  // ---- Palace hall furnishing ----
-  // The open hall was architecture without furniture: columns, carpet and
-  // chandelier in an empty 54x69 m shell. Furnish it as a throne and
-  // reception hall in the royal colours (ivory stone, blue, gold, crimson):
-  // throne dais under the gallery at the carpet's end, banquet tables along
-  // both walls, lounge groups near the entrance, candelabra, standards,
-  // tapestries and urns. The central carpet, curved stairs and cross-balcony
-  // doorway stay completely clear; furniture rectangles are honoured in
-  // collides() below.
   {
-    const hallY=openHallLobbyTop; // 8.62
-    const royalBlue=mat(scene,"throne-room-blue-velvet",new Color3(.07,.15,.34),.82);
-    const royalCrimson=mat(scene,"throne-room-crimson-velvet",new Color3(.34,.045,.09),.86);
-    const royalWalnut=mat(scene,"throne-room-walnut",new Color3(.23,.12,.065),.6,.1);
-    const hallMats={...mats,wood:royalWalnut,woodLight:openHallDeskWood,gold:openHallLobbyTrim,trim:openHallLobbyFloorMat,banner:royalBlue,flowers:royalCrimson};
-    // Marble floor inlay: gilt border lines and crimson medallions flanking
-    // the carpet, so the huge floor reads as patterned stone, not a slab.
-    for(const side of [-1,1]){
-      box(scene,"throne-room-floor-inlay-line",[side*12.5,hallY+.045,-148.5],[.22,.03,58],openHallLobbyTrim);
-      box(scene,"throne-room-floor-inlay-line",[side*21.5,hallY+.045,-148.5],[.22,.03,58],openHallLobbyTrim);
-      for(let i=0;i<6;i++){
-        const mz=-126-i*9;
-        const medallion=MeshBuilder.CreateCylinder("throne-room-floor-medallion",{diameter:2.6,height:.035,tessellation:8},scene);
-        medallion.position.set(side*17,hallY+.05,mz);medallion.material=i%2?royalBlue:royalCrimson;medallion.isPickable=false;
-        const ring=MeshBuilder.CreateTorus("throne-room-floor-medallion-ring",{diameter:2.85,thickness:.07,tessellation:24},scene);
-        ring.position.set(side*17,hallY+.06,mz);ring.material=openHallLobbyTrim;ring.isPickable=false;
-      }
-    }
-    // Throne dais at the end of the carpet, beneath the upper gallery.
-    for(let step=0;step<3;step++)
-      box(scene,"throne-room-dais-step",[0,hallY+.14+step*.26,-176.6+step*.55],[11-step*1.4,.28+step*.0,2.6-step*.5],openHallLobbyFloorMat);
-    box(scene,"throne-room-dais",[0,hallY+.78,-179.6],[8.6,.55,4.6],openHallLobbyFloorMat);
-    box(scene,"throne-room-dais-carpet",[0,hallY+1.08,-179.2],[4.6,.05,4.4],royalCrimson);
-    const throneY=hallY+1.1,throneZ=-180.3;
-    box(scene,"throne-room-seat",[0,throneY+.62,throneZ],[1.7,.34,1.35],royalCrimson);
-    box(scene,"throne-room-seat-frame",[0,throneY+.38,throneZ],[1.9,.3,1.5],openHallLobbyTrim);
-    box(scene,"throne-room-back",[0,throneY+2.15,throneZ-.72],[1.85,3.6,.3],royalBlue);
-    box(scene,"throne-room-back-frame",[0,throneY+2.15,throneZ-.9],[2.1,3.9,.18],openHallLobbyTrim);
-    furnSphere(scene,"throne-room-back-cushion",0,throneY,throneZ,0,0,2.15,-.52,[1.35,2.9,.28],royalCrimson,10);
-    for(const side of [-1,1]){
-      box(scene,"throne-room-arm",[side*.98,throneY+1.05,throneZ],[.3,.24,1.35],openHallLobbyTrim);
-      cylinder(scene,"throne-room-arm-post",[side*.98,throneY+.62,throneZ-.55],.2,.85,openHallLobbyTrim,10);
-      furnSphere(scene,"throne-room-arm-finial",side*.98,throneY,throneZ-.55,0,0,1.28,0,[.3,.3,.3],openHallLobbyTrim,8);
-      cylinder(scene,"throne-room-leg",[side*.78,throneY+.18,throneZ-.55],.17,.42,openHallLobbyTrim,8);
-    }
-    const throneCrest=MeshBuilder.CreateCylinder("throne-room-crest",{diameter:1.25,height:.16,tessellation:16},scene);
-    throneCrest.position.set(0,throneY+4.45,throneZ-.72);throneCrest.rotation.x=Math.PI/2;throneCrest.material=openHallLobbyTrim;throneCrest.isPickable=false;
-    const throneCrestCore=MeshBuilder.CreateCylinder("throne-room-crest-core",{diameter:.78,height:.2,tessellation:8},scene);
-    throneCrestCore.position.set(0,throneY+4.45,throneZ-.64);throneCrestCore.rotation.x=Math.PI/2;throneCrestCore.material=royalBlue;throneCrestCore.isPickable=false;
-    // Canopy over the throne: four gilt posts, blue cloth, crimson valance.
-    for(const dx of [-2.5,2.5])for(const dz of [-1.7,1.5])
-      cylinder(scene,"throne-room-canopy-post",[dx,throneY+2.9,throneZ+dz],.15,5.8,openHallLobbyTrim,10);
-    box(scene,"throne-room-canopy-cloth",[0,throneY+5.85,throneZ-.1],[5.6,.16,3.8],royalBlue);
-    box(scene,"throne-room-canopy-valance",[0,throneY+5.45,throneZ+1.95],[5.6,.65,.12],royalCrimson);
-    for(let i=0;i<9;i++)furnSphere(scene,"throne-room-canopy-tassel",-2.45+i*.61,throneY+5.02,throneZ+1.95,0,0,0,0,[.13,.3,.13],openHallLobbyTrim,6);
-    // Tapestry and standards behind the throne.
-    box(scene,"throne-room-rear-tapestry",[0,hallY+7.6,-182.92],[15,11,.14],royalBlue);
-    box(scene,"throne-room-rear-tapestry-frame",[0,hallY+13.25,-182.9],[15.6,.4,.2],openHallLobbyTrim);
-    const tapestryCrest=MeshBuilder.CreateCylinder("throne-room-tapestry-crest",{diameter:4.4,height:.14,tessellation:24},scene);
-    tapestryCrest.position.set(0,hallY+9.2,-182.8);tapestryCrest.rotation.x=Math.PI/2;tapestryCrest.material=openHallLobbyTrim;tapestryCrest.isPickable=false;
-    const tapestryCore=MeshBuilder.CreateCylinder("throne-room-tapestry-core",{diameter:3.1,height:.18,tessellation:8},scene);
-    tapestryCore.position.set(0,hallY+9.2,-182.76);tapestryCore.rotation.x=Math.PI/2;tapestryCore.material=royalCrimson;tapestryCore.isPickable=false;
-    for(const side of [-1,1]){
-      cylinder(scene,"throne-room-standard-pole",[side*4.6,hallY+3.4,-178.6],.11,6.8,royalWalnut,8);
-      furnSphere(scene,"throne-room-standard-finial",side*4.6,hallY+6.95,-178.6,0,0,0,0,[.3,.3,.3],openHallLobbyTrim,8);
-      const standard=MeshBuilder.CreatePlane("throne-room-standard",{width:1.7,height:3.6,sideOrientation:2},scene);
-      standard.position.set(side*4.6,hallY+4.9,-178.6);
-      standard.material=mats.banner;standard.isPickable=false;
-      // Smaller consort chairs flanking the throne.
-      addChair(scene,side*3.1,throneY-.55,throneZ+.2,Math.PI,hallMats,royalBlue);
-    }
-    // Tall candelabra flanking the carpet at intervals.
-    const candelabrum=(cx,cz)=>{
-      cylinder(scene,"throne-room-candelabrum-foot",[cx,hallY+.16,cz],.85,.32,openHallLobbyTrim,14);
-      cylinder(scene,"throne-room-candelabrum-stem",[cx,hallY+1.55,cz],.13,2.6,openHallLobbyTrim,10);
-      furnSphere(scene,"throne-room-candelabrum-knob",cx,hallY,cz,0,0,1.5,0,[.34,.4,.34],openHallLobbyTrim,8);
-      for(const [dx,dz,dy] of [[0,0,3.25],[-.55,0,2.95],[.55,0,2.95],[0,-.55,2.95],[0,.55,2.95]])
-        addCandle(scene,cx+dx,hallY+dy,cz+dz,hallMats,1.5);
+    const GY=openHallLobbyTop, UY=openHallGalleryY;
+    const wallMat=openHallLobbyWall, trimMat=openHallLobbyTrim;
+    const floorMat=openHallLobbyFloorMat;
+    const royalBlue=mat(scene,"royal-rooms-blue-velvet",new Color3(.07,.15,.34),.82);
+    const royalCrimson=mat(scene,"royal-rooms-crimson-velvet",new Color3(.34,.045,.09),.86);
+    const royalWalnut=mat(scene,"royal-rooms-walnut",new Color3(.23,.12,.065),.6,.1);
+    const stairStone=mat(scene,"royal-rooms-stair-marble",new Color3(.72,.69,.62),.24,.08);
+    const railStone=mat(scene,"royal-rooms-balustrade-stone",new Color3(.83,.78,.67),.38,.12);
+    const windowGlow=mat(scene,"royal-rooms-window-glow",new Color3(.55,.42,.24),.25,.1);
+    windowGlow.emissiveColor=new Color3(.42,.24,.07);
+    const hallMats={...mats,wood:royalWalnut,woodLight:openHallDeskWood,gold:trimMat,trim:floorMat,banner:royalBlue,flowers:royalCrimson};
+    const doorMats={...mats,wood:royalWalnut,woodLight:openHallDeskWood,gold:trimMat,trim:floorMat};
+
+    // -- Partition walls -------------------------------------------------
+    // Longitudinal walls at x=+-13 with ground doors to the side rooms
+    // (z=-128), ground doors from the great hall to the rear rooms
+    // (z=-160) and upper doors from the balconies (z=-128).
+    const wallSeg=(x,z0,z1,y0,y1)=>{
+      if(z1-z0<.05||y1-y0<.05)return;
+      box(scene,"royal-rooms-partition-wall",[x,(y0+y1)/2,(z0+z1)/2],[.7,y1-y0,z1-z0],wallMat);
     };
-    for(const side of [-1,1])for(const cz of [-128,-143,-158,-171])candelabrum(side*5.6,cz);
-    // Banquet tables along both walls, set with plates, goblets, candles
-    // and fruit; chairs on the carpet side. Clear of the curved stairs,
-    // which sweep from x=+-18 at z=-132 to the centre landing.
-    for(const side of [-1,1])for(const tz of [-137,-150,-163]){
-      const tx=side*20.6;
-      addTable(scene,tx,hallY,tz,Math.PI/2,7.6,2.0,hallMats,royalWalnut);
-      furnBox(scene,"throne-room-banquet-runner",tx,hallY,tz,Math.PI/2,0,.805,0,[7.2,.03,1.15],royalCrimson);
-      for(let i=0;i<5;i++){
-        const pz=tz-3+i*1.5;
-        furnCyl(scene,"throne-room-banquet-plate",tx-side*.55,hallY+.82,pz,0,0,0,0,.52,.05,openHallLobbyFloorMat,14);
-        furnCyl(scene,"throne-room-banquet-goblet",tx-side*.18,hallY+.82,pz+.34,0,0,.13,0,.15,.26,openHallLobbyTrim,8);
-        addChair(scene,tx-side*1.75,hallY,pz,side>0?-Math.PI/2:Math.PI/2,hallMats,royalBlue);
-      }
-      for(const cz of [tz-2.2,tz+2.2])addCandle(scene,tx,hallY+.82,cz,hallMats,1.35);
-      addBasket(scene,tx,hallY+.82,tz,hallMats,"fruit");
-    }
-    // Lounge groups near the entrance: sofas, low tables, bookcases.
     for(const side of [-1,1]){
-      addSofa(scene,side*16.5,hallY,-124.8,side>0?Math.PI/2:-Math.PI/2,hallMats,royalBlue);
-      addSofa(scene,side*16.5,hallY,-129.3,side>0?Math.PI/2:-Math.PI/2,hallMats,royalCrimson);
-      addRoundTable(scene,side*14.6,hallY,-127,.85,hallMats,royalWalnut);
-      addCandle(scene,side*14.6,hallY+.82,-127,hallMats,1.2);
-      addBookStack(scene,side*14.35,hallY+.82,-126.7,.4,hallMats,3);
-      addShelfUnit(scene,side*25.9,hallY,-130,side>0?Math.PI/2:-Math.PI/2,6.4,3.6,hallMats,"books",
-        [royalBlue,royalCrimson,mats.green,royalWalnut,openHallLobbyTrim]);
-      addPlantPot(scene,side*11.5,hallY,-124.5,hallMats,1.7);
-      addPlantPot(scene,side*11.5,hallY,-168,hallMats,1.7);
+      const x=side*13;
+      wallSeg(x,-183,-161.6,GY,27.9);
+      wallSeg(x,-158.4,-138.6,GY,27.9);
+      wallSeg(x,-138.6,-135.4,GY+3.6,27.9);
+      wallSeg(x,-135.4,-129.6,GY,27.9);
+      wallSeg(x,-126.4,-113.5,GY,27.9);
+      // Door bay z -129.6..-126.4: ground door, wall band, upper door, wall.
+      wallSeg(x,-129.6,-126.4,GY+3.6,UY);
+      wallSeg(x,-129.6,-126.4,UY+3.6,27.9);
+      // Rear door bay z -161.6..-158.4: ground door only.
+      wallSeg(x,-161.6,-158.4,GY+3.6,27.9);
+      // Gilt skirting and cornice lines on the centre-room face.
+      box(scene,"royal-rooms-partition-skirting",[x-side*.42,GY+.35,-148.5],[.14,.7,69],trimMat);
+      box(scene,"royal-rooms-partition-cornice",[x-side*.42,26.9,-148.5],[.14,.4,69],trimMat);
+      // Blue wall panels between pilasters on the entrance/great-hall face.
+      for(const pz of [-118,-134,-147,-155,-168,-176])
+        box(scene,"royal-rooms-wall-panel",[x-side*.40,GY+5.4,pz],[.1,7.6,4.2],royalBlue);
     }
-    // Wall dressing between the columns: tapestries, sconces, paintings.
-    for(const side of [-1,1])for(const wz of [-139.75,-157.25]){
-      box(scene,"throne-room-wall-tapestry",[side*26.42,hallY+6.4,wz],[.14,8.6,4.6],royalBlue);
-      box(scene,"throne-room-wall-tapestry-rod",[side*26.42,hallY+10.85,wz],[.2,.22,5.1],openHallLobbyTrim);
-      const crest=MeshBuilder.CreateCylinder("throne-room-wall-tapestry-crest",{diameter:2.2,height:.12,tessellation:16},scene);
-      crest.position.set(side*26.3,hallY+7.4,wz);crest.rotation.z=Math.PI/2;crest.material=openHallLobbyTrim;crest.isPickable=false;
-      for(const dz of [-2.9,2.9]){
-        box(scene,"throne-room-sconce-arm",[side*26.25,hallY+4.6,wz+dz],[.55,.12,.12],openHallLobbyTrim);
-        addCandle(scene,side*25.95,hallY+4.66,wz+dz,hallMats,1.6);
-      }
-    }
-    for(const side of [-1,1])for(const wz of [-131,-148.5,-166])
-      addPainting(scene,side*26.35,hallY+3.4,wz,side>0?Math.PI/2:-Math.PI/2,2.0,2.7,hallMats,wz===-148.5?royalCrimson:royalBlue);
-    // Gilt urns with topiary along the side walls.
-    for(const side of [-1,1])for(const uz of [-133,-144,-155,-166]){
-      cylinder(scene,"throne-room-urn",[side*24.6,hallY+.55,uz],.95,1.1,openHallLobbyTrim,14);
-      furnSphere(scene,"throne-room-urn-topiary",side*24.6,hallY,uz,0,0,1.75,0,[1.25,1.5,1.25],mats.green,9);
-      furnSphere(scene,"throne-room-urn-flowers",side*24.6,hallY,uz,0,0,2.35,0,[.7,.5,.7],mats.flowers,8);
-    }
-    // Audience chairs facing the carpet, hanging banners and two smaller
-    // chandeliers fill the middle distance between entrance and throne.
+    // Transverse wall z=-140.5 between entrance and great hall: central
+    // ground double door under the landing, upper door to the balcony.
+    for(const side of [-1,1])
+      box(scene,"royal-rooms-hall-wall",[side*8,18.26,-140.5],[10,19.28,.7],wallMat);
+    box(scene,"royal-rooms-hall-wall-band",[0,(GY+5.2+UY)/2,-140.5],[6,UY-GY-5.2,.7],wallMat);
+    box(scene,"royal-rooms-hall-wall-above",[0,(UY+3.8+27.9)/2,-140.5],[6,27.9-UY-3.8,.7],wallMat);
+    for(const side of [-1,1])
+      box(scene,"royal-rooms-hall-wall-upper-fill",[side*2.6,(UY+UY+3.8)/2,-140.5],[.8,3.8,.7],wallMat);
+    box(scene,"royal-rooms-hall-wall-cornice",[0,26.9,-140.05],[26,.4,.18],trimMat);
+    // Transverse walls z=-152 splitting front and rear side rooms.
     for(const side of [-1,1]){
-      addRug(scene,side*9.35,hallY+.04,-147.5,0,3.6,34,royalBlue,openHallLobbyTrim);
-      for(let i=0;i<6;i++){
-        const cz=-134-i*5.4;
-        addChair(scene,side*8.6,hallY,cz,side>0?Math.PI/2:-Math.PI/2,hallMats,i%2?royalBlue:royalCrimson);
-        addChair(scene,side*10.1,hallY,cz,side>0?Math.PI/2:-Math.PI/2,hallMats,i%2?royalCrimson:royalBlue);
-      }
-      for(const bz of [-138,-153,-168]){
-        cylinder(scene,"throne-room-hanging-banner-rod",[side*9.5,hallY+13.6,bz],.09,3.4,openHallLobbyTrim,8).rotation.z=Math.PI/2;
-        const hanging=MeshBuilder.CreatePlane("throne-room-hanging-banner",{width:2.6,height:6.4,sideOrientation:2},scene);
-        hanging.position.set(side*9.5,hallY+10.2,bz);
-        hanging.material=mats.banner;hanging.isPickable=false;
-      }
-      for(const sz of [-141,-161]){
-        cylinder(scene,"throne-room-statue-plinth",[side*13.8,hallY+.75,sz],1.25,1.5,openHallLobbyFloorMat,14);
-        furnSphere(scene,"throne-room-statue-figure",side*13.8,hallY,sz,0,0,2.9,0,[.95,2.3,.8],openHallLobbyFloorMat,10);
-        furnSphere(scene,"throne-room-statue-head",side*13.8,hallY,sz,0,0,4.35,0,[.52,.62,.52],openHallLobbyFloorMat,9);
-        furnSphere(scene,"throne-room-statue-orb",side*13.8-side*.62,hallY,sz-.3,0,0,3.3,0,[.42,.42,.42],openHallLobbyTrim,9);
-      }
+      const cx=side*19.75;
+      box(scene,"royal-rooms-side-wall-west",[side*16.1,(GY+UY)/2,-152],[6.2,UY-GY,.7],wallMat);
+      box(scene,"royal-rooms-side-wall-east",[side*23.4,(GY+UY)/2,-152],[6.2,UY-GY,.7],wallMat);
+      box(scene,"royal-rooms-side-wall-lintel",[side*19.75,(GY+3.6+UY)/2,-152],[3.2,UY-GY-3.6,.7],wallMat);
+      box(scene,"royal-rooms-side-wall-upper",[cx,(UY+27.9)/2,-152],[13.5,27.9-UY,.7],wallMat);
     }
-    for(const cz of [-134,-163]){
-      const ring=MeshBuilder.CreateTorus("throne-room-side-chandelier-ring",{diameter:5.6,thickness:.18,tessellation:28},scene);
-      ring.position.set(0,hallY+10.6,cz);ring.material=openHallLobbyTrim;ring.isPickable=false;
-      cylinder(scene,"throne-room-side-chandelier-chain",[0,hallY+15.6,cz],.09,6.2,openHallLobbyTrim,8);
-      for(let i=0;i<10;i++){
-        const a=i*Math.PI/5;
-        addCandle(scene,Math.cos(a)*2.65,hallY+10.7,cz+Math.sin(a)*2.65,hallMats,1.6);
-      }
+    // Transverse walls z=-132.5 splitting front/middle side rooms on
+    // both floors, each with a central door.
+    for(const side of [-1,1])for(const fy of [GY,UY]){
+      box(scene,"royal-rooms-side-wall-front-a",[side*16.1,fy+(fy===GY?(UY-GY)/2:5.85),-132.5],
+        [6.2,fy===GY?UY-GY:11.7,.7],wallMat);
+      box(scene,"royal-rooms-side-wall-front-b",[side*23.4,fy+(fy===GY?(UY-GY)/2:5.85),-132.5],
+        [6.2,fy===GY?UY-GY:11.7,.7],wallMat);
+      box(scene,"royal-rooms-side-wall-front-lintel",[side*19.75,fy+3.6+((fy===GY?UY:27.9)-fy-3.6)/2,-132.5],
+        [3.2,(fy===GY?UY:27.9)-fy-3.6,.7],wallMat);
     }
-    // Reception desks gain ledgers, candles and a bell.
+    // Wall between the great hall and the throne room, wide central door.
+    for(const side of [-1,1])
+      box(scene,"royal-rooms-throne-wall",[side*8.25,18.26,-164],[9.5,19.28,.7],wallMat);
+    box(scene,"royal-rooms-throne-wall-lintel",[0,(GY+5.6+27.9)/2,-164],[7,27.9-GY-5.6,.7],wallMat);
+    box(scene,"royal-rooms-throne-wall-cornice",[0,26.9,-163.55],[26,.4,.18],trimMat);
+    // Upper floor slabs over the front side rooms (their ceilings below).
     for(const side of [-1,1]){
-      addBookStack(scene,side*8.1,hallY+1.55,-172.2,.25,hallMats,4);
-      addCandle(scene,side*10.3,hallY+1.55,-172.2,hallMats,1.3);
-      furnSphere(scene,"throne-room-desk-bell",side*9.2,hallY+1.55,-171.75,0,0,.1,0,[.3,.2,.3],openHallLobbyTrim,10);
+      box(scene,"royal-rooms-upper-floor",[side*19.75,UY-.18,-132.75],[13.5,.36,38.5],stairStone);
+      box(scene,"royal-rooms-upper-floor-trim",[side*13.15,UY-.42,-132.75],[.3,.22,38.5],trimMat);
+      // Ceiling beams under the slab, over dining room / salon.
+      for(let bz=-120;bz>=-148;bz-=7)
+        box(scene,"royal-rooms-ceiling-beam",[side*19.75,UY-.62,bz],[13.2,.5,.55],royalWalnut);
     }
+
+    // -- Doors (open leaves, walkable openings) --------------------------
+    addAntiqueDoor(scene,"royal-rooms-great-hall-door",0,GY,-140.5,6,5.2,doorMats,.85);
+    addAntiqueDoor(scene,"royal-rooms-balcony-door",0,UY,-140.5,4.4,3.8,doorMats,.9);
+    addAntiqueDoor(scene,"royal-rooms-throne-door",0,GY,-164,7,5.6,doorMats,.8);
+    for(const side of [-1,1])
+      addAntiqueDoor(scene,"royal-rooms-side-door-"+side,side*13,GY,-128,3.2,3.6,doorMats,.95,"x");
+    // Secondary doors are static open leaves with a gilt frame: the full
+    // antique-door hardware (rivets, ring handles) is heavy geometry and
+    // only the main doors need it.
+    const simpleDoor=(x,y,z,axis)=>{
+      const alongX=axis==="x";
+      for(const s2 of [-1,1]){
+        box(scene,"royal-rooms-door-jamb",
+          alongX?[x,y+1.8,z+s2*1.72]:[x+s2*1.72,y+1.8,z],
+          alongX?[.85,3.9,.34]:[.34,3.9,.85],floorMat);
+        const leaf=box(scene,"royal-rooms-door-leaf",
+          alongX?[x+s2*.95,y+1.72,z+s2*1.15]:[x+s2*1.15,y+1.72,z+s2*.95],
+          alongX?[.16,3.44,1.55]:[1.55,3.44,.16],royalWalnut);
+        leaf.rotation.y=s2*.85;
+        box(scene,"royal-rooms-door-leaf-panel",
+          alongX?[x+s2*.95,y+2.2,z+s2*1.15]:[x+s2*1.15,y+2.2,z+s2*.95],
+          alongX?[.2,1.5,1.05]:[1.05,1.5,.2],royalBlue).rotation.y=s2*.85;
+      }
+      box(scene,"royal-rooms-door-lintel",[x,y+3.85,z],
+        alongX?[.9,.42,3.9]:[3.9,.42,.9],trimMat);
+    };
+    for(const side of [-1,1]){
+      simpleDoor(side*13,GY,-160,"x");
+      simpleDoor(side*13,GY,-137,"x");
+      simpleDoor(side*13,UY,-128,"x");
+      simpleDoor(side*19.75,GY,-152,"z");
+      simpleDoor(side*19.75,GY,-132.5,"z");
+      simpleDoor(side*19.75,UY,-132.5,"z");
+    }
+
+    // -- Entrance hall: twin symmetric stair flights ---------------------
+    // Flights at x=+-6.9 (width 4.6) rise from z=-120.5 to the shared
+    // landing at z=-136.5..-140.5, flanking the central carpet passage
+    // that continues under the landing into the great hall.
+    const stairSteps=32, stairRise=(UY-GY)/stairSteps, stairRun=16/stairSteps;
+    const balustrade=(x0,y0,z0,x1,y1,z1)=>{
+      const rail=MeshBuilder.CreateTube("royal-rooms-handrail",{
+        path:[new Vector3(x0,y0+1.02,z0),new Vector3(x1,y1+1.02,z1)],radius:.09,tessellation:8},scene);
+      rail.material=trimMat;rail.isPickable=false;
+      const n=Math.max(2,Math.round(Math.hypot(x1-x0,z1-z0)/.95));
+      for(let i=0;i<=n;i++){
+        const t=i/n;
+        cylinder(scene,"royal-rooms-baluster",
+          [x0+(x1-x0)*t,y0+(y1-y0)*t+.48,z0+(z1-z0)*t],.13,.96,railStone,6);
+      }
+    };
+    const newel=(x,y,z)=>{
+      cylinder(scene,"royal-rooms-newel-base",[x,y+.3,z],.62,.6,trimMat,12);
+      cylinder(scene,"royal-rooms-newel-post",[x,y+.85,z],.3,.7,stairStone,10);
+      const finial=MeshBuilder.CreateSphere("royal-rooms-newel-finial",{diameter:.42,segments:10},scene);
+      finial.position.set(x,y+1.38,z);finial.material=trimMat;finial.isPickable=false;
+    };
+    for(const side of [-1,1]){
+      const cx=side*6.9;
+      for(let i=0;i<stairSteps;i++){
+        const tz=-120.5-(i+.5)*stairRun, ty=GY+(i+1)*stairRise;
+        box(scene,"royal-rooms-stair-tread",[cx,ty-.13,tz],[4.6,.26,stairRun+.1],stairStone);
+        box(scene,"royal-rooms-stair-carpet",[cx,ty+.015,tz],[2.5,.03,stairRun+.06],royalCrimson);
+      }
+      // Sloped stringer closing the underside of the flight.
+      const slope=Math.atan2(UY-GY,16);
+      const stringer=box(scene,"royal-rooms-stair-stringer",[cx,(GY+UY)/2-.55,-128.5],[4.6,.4,17.9],wallMat);
+      stringer.rotation.x=-slope;
+      for(const edge of [side*4.55,side*9.25]){
+        balustrade(edge,GY,-120.3,edge,UY,-136.7);
+        newel(edge,GY,-120.1);
+        newel(edge,UY,-136.9);
+      }
+      // Engaged columns carrying the side balcony, clear of the door bay.
+      for(const cz of [-118.5,-123.5,-132.5,-136]){
+        cylinder(scene,"royal-rooms-balcony-column-base",[side*11.4,GY+.3,cz],.95,.6,trimMat,12);
+        cylinder(scene,"royal-rooms-balcony-column",[side*11.4,(GY+UY)/2,cz],.42,UY-GY-.8,wallMat,14);
+        cylinder(scene,"royal-rooms-balcony-column-capital",[side*11.4,UY-.55,cz],.9,.5,trimMat,12);
+      }
+      // Side balcony floor and its inner balustrade overlooking the hall.
+      box(scene,"royal-rooms-side-balcony-floor",[side*11.4,UY-.18,-126.25],[3.2,.36,20.5],stairStone);
+      box(scene,"royal-rooms-side-balcony-trim",[side*9.85,UY-.42,-126.25],[.28,.22,20.5],trimMat);
+      balustrade(side*9.85,UY,-116.2,side*9.85,UY,-136.4);
+      // Paintings and banners on the entrance partition walls.
+      addPainting(scene,side*12.55,GY+4.6,-118,side>0?Math.PI/2:-Math.PI/2,2.0,2.7,hallMats,royalCrimson);
+      addPainting(scene,side*12.55,GY+4.6,-134,side>0?Math.PI/2:-Math.PI/2,2.0,2.7,hallMats,royalBlue);
+      const banner=MeshBuilder.CreatePlane("royal-rooms-entrance-banner",{width:2.2,height:5.6,sideOrientation:2},scene);
+      banner.position.set(side*11.2,UY+6.2,-126);banner.material=mats.banner;banner.isPickable=false;
+      cylinder(scene,"royal-rooms-banner-rod",[side*11.2,UY+9.1,-126],.09,2.8,trimMat,8).rotation.z=Math.PI/2;
+    }
+    // Shared landing joining both flights, with a centre balustrade.
+    box(scene,"royal-rooms-landing-floor",[0,UY-.18,-138.5],[22.8,.36,4.2],stairStone);
+    box(scene,"royal-rooms-landing-carpet",[0,UY+.03,-138.5],[4.6,.05,4.0],royalCrimson);
+    balustrade(-4.55,UY,-136.55,4.55,UY,-136.55);
+    // Crest medallion and urns at the foot of the stairs; statues flank
+    // the great-hall door under the landing.
+    const medallion=MeshBuilder.CreateCylinder("royal-rooms-entrance-medallion",{diameter:2.6,height:.05,tessellation:24},scene);
+    medallion.position.set(0,GY+.06,-118.6);medallion.material=royalBlue;medallion.isPickable=false;
+    const medallionRing=MeshBuilder.CreateTorus("royal-rooms-entrance-medallion-ring",{diameter:2.9,thickness:.09,tessellation:28},scene);
+    medallionRing.position.set(0,GY+.07,-118.6);medallionRing.material=trimMat;medallionRing.isPickable=false;
+    const statue=(x,y,z,s=1)=>{
+      cylinder(scene,"royal-rooms-statue-plinth",[x,y+.55*s,z],1.05*s,1.1*s,floorMat,12);
+      furnSphere(scene,"royal-rooms-statue-figure",x,y,z,0,0,2.15*s,0,[.85*s,2.1*s,.72*s],floorMat,9);
+      furnSphere(scene,"royal-rooms-statue-head",x,y,z,0,0,3.45*s,0,[.48*s,.58*s,.48*s],trimMat,8);
+      furnSphere(scene,"royal-rooms-statue-orb",x-Math.sign(x||1)*.55*s,y,z-.25,0,0,2.6*s,0,[.36*s,.36*s,.36*s],trimMat,8);
+    };
+    for(const side of [-1,1]){
+      addPlantPot(scene,side*3.9,GY,-117.2,hallMats,1.6);
+      statue(side*4.3,GY,-138.6,1.05);
+      addPlantPot(scene,side*11.6,GY,-115.6,hallMats,1.5);
+    }
+    // Entrance chandelier over the twin stairs.
+    const chandelier=(cx,cy,cz,r)=>{
+      const ring=MeshBuilder.CreateTorus("royal-rooms-chandelier-ring",{diameter:r*2,thickness:.16,tessellation:18},scene);
+      ring.position.set(cx,cy,cz);ring.material=trimMat;ring.isPickable=false;
+      cylinder(scene,"royal-rooms-chandelier-chain",[cx,cy+2.6,cz],.07,5.2,trimMat,8);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        addCandle(scene,cx+Math.cos(a)*r,cy+.1,cz+Math.sin(a)*r,hallMats,1.5);
+      }
+    };
+    chandelier(0,22.4,-127,2.7);
+    // Candelabra flanking the central passage.
+    const candelabrum=(cx,cy,cz)=>{
+      cylinder(scene,"royal-rooms-candelabrum-foot",[cx,cy+.16,cz],.8,.32,trimMat,12);
+      cylinder(scene,"royal-rooms-candelabrum-stem",[cx,cy+1.45,cz],.12,2.4,trimMat,8);
+      for(const [dx,dz,dy] of [[0,0,3.05],[-.5,0,2.78],[.5,0,2.78],[0,-.5,2.78],[0,.5,2.78]])
+        addCandle(scene,cx+dx,cy+dy,cz+dz,hallMats,1.4);
+    };
+    for(const side of [-1,1])for(const cz of [-123,-133])candelabrum(side*3.9,GY,cz);
+
+    // -- Great hall / throne room ----------------------------------------
+    // Musicians' balcony inside the hall, reached from the landing.
+    box(scene,"royal-rooms-hall-balcony-floor",[0,UY-.18,-142.1],[10,.36,3.4],stairStone);
+    balustrade(-4.9,UY,-143.7,4.9,UY,-143.7);
+    for(const side of [-1,1])balustrade(side*4.9,UY,-143.7,side*4.9,UY,-140.9);
+    for(const side of [-1,1])addChair(scene,side*2.6,UY,-142.2,0,hallMats,royalBlue);
+    // Audience chairs in two blocks facing the throne, carpet between.
+    for(const side of [-1,1]){
+      addRug(scene,side*6.4,GY+.04,-154,0,6.4,20,royalBlue,trimMat);
+      for(let row=0;row<4;row++)for(const dx of [4.6,6.4,8.2])
+        addChair(scene,side*dx,GY,-149-row*4.2,0,hallMats,row%2?royalBlue:royalCrimson);
+      for(const cz of [-146,-158,-170])candelabrum(side*3.6,GY,cz);
+      for(const pz of [-150,-165,-176])
+        addPainting(scene,side*12.55,GY+5.6,pz,side>0?Math.PI/2:-Math.PI/2,2.4,3.2,hallMats,pz===-165?royalCrimson:royalBlue);
+      const banner=MeshBuilder.CreatePlane("royal-rooms-hall-banner",{width:2.4,height:6.4,sideOrientation:2},scene);
+      banner.position.set(side*10.6,GY+11.5,-160);banner.material=mats.banner;banner.isPickable=false;
+      cylinder(scene,"royal-rooms-hall-banner-rod",[side*10.6,GY+14.85,-160],.09,3.0,trimMat,8).rotation.z=Math.PI/2;
+      // Tall glowing windows flanking the throne tapestry.
+      box(scene,"royal-rooms-hall-window",[side*8.6,GY+8.5,-182.95],[2.6,11,.14],windowGlow);
+      box(scene,"royal-rooms-hall-window-mullion",[side*8.6,GY+8.5,-182.85],[.16,11,.1],trimMat);
+      box(scene,"royal-rooms-hall-window-crossbar",[side*8.6,GY+10.5,-182.85],[2.6,.16,.1],trimMat);
+    }
+    chandelier(0,21.6,-158,3.1);
+    // Throne on a stepped dais: high-backed chair with a pointed crest,
+    // canopy, tapestry and standards. No egg-shaped cushion.
+    for(let step=0;step<3;step++)
+      box(scene,"royal-rooms-dais-step",[0,GY+.16+step*.3,-175.4-step*.7],[11-step*1.6,.32,2.4],floorMat);
+    box(scene,"royal-rooms-dais",[0,GY+.95,-179.4],[8.8,.6,5.2],floorMat);
+    box(scene,"royal-rooms-dais-carpet",[0,GY+1.28,-178.6],[4.4,.06,5.6],royalCrimson);
+    const throneY=GY+1.25, throneZ=-180.2;
+    box(scene,"royal-rooms-throne-plinth",[0,throneY+.22,throneZ],[2.7,.44,2.1],trimMat);
+    box(scene,"royal-rooms-throne-seat",[0,throneY+.68,throneZ+.15],[2.2,.42,1.7],royalCrimson);
+    box(scene,"royal-rooms-throne-back-frame",[0,throneY+3.1,throneZ-.82],[2.7,5.6,.34],trimMat);
+    box(scene,"royal-rooms-throne-back",[0,throneY+3.1,throneZ-.6],[2.25,5.15,.22],royalBlue);
+    box(scene,"royal-rooms-throne-back-inset",[0,throneY+3.0,throneZ-.46],[1.55,4.1,.1],royalCrimson);
+    const thronePeak=MeshBuilder.CreateCylinder("royal-rooms-throne-peak",{diameterTop:0,diameterBottom:2.7,height:1.7,tessellation:4},scene);
+    thronePeak.position.set(0,throneY+6.75,throneZ-.82);thronePeak.rotation.y=Math.PI/4;
+    thronePeak.scaling.z=.32;thronePeak.material=trimMat;thronePeak.isPickable=false;
+    const throneCrest=MeshBuilder.CreateCylinder("royal-rooms-throne-crest",{diameter:1.15,height:.16,tessellation:16},scene);
+    throneCrest.position.set(0,throneY+5.15,throneZ-.4);throneCrest.rotation.x=Math.PI/2;
+    throneCrest.material=trimMat;throneCrest.isPickable=false;
+    for(const side of [-1,1]){
+      box(scene,"royal-rooms-throne-arm",[side*1.28,throneY+1.35,throneZ+.1],[.34,.26,1.8],trimMat);
+      cylinder(scene,"royal-rooms-throne-arm-post",[side*1.28,throneY+.85,throneZ+.85],.24,1.1,trimMat,10);
+      const finial=MeshBuilder.CreateSphere("royal-rooms-throne-finial",{diameter:.4,segments:10},scene);
+      finial.position.set(side*1.28,throneY+1.68,throneZ+.85);finial.material=trimMat;finial.isPickable=false;
+      addChair(scene,side*3.4,throneY-.55,throneZ+.3,0,hallMats,royalBlue);
+      cylinder(scene,"royal-rooms-standard-pole",[side*5.2,GY+3.6,-178.8],.11,7.2,royalWalnut,8);
+      const standard=MeshBuilder.CreatePlane("royal-rooms-standard",{width:1.8,height:3.9,sideOrientation:2},scene);
+      standard.position.set(side*5.2,GY+5.4,-178.8);standard.material=mats.banner;standard.isPickable=false;
+      candelabrum(side*6.8,GY,-176.5);
+    }
+    for(const dx of [-3.1,3.1])for(const dz of [-1.9,1.7])
+      cylinder(scene,"royal-rooms-canopy-post",[dx,throneY+3.4,throneZ+dz],.16,6.8,trimMat,10);
+    box(scene,"royal-rooms-canopy-cloth",[0,throneY+6.95,throneZ-.1],[7,.18,4.4],royalBlue);
+    box(scene,"royal-rooms-canopy-valance",[0,throneY+6.45,throneZ+2.05],[7,.8,.14],royalCrimson);
+    box(scene,"royal-rooms-rear-tapestry",[0,GY+8.6,-182.92],[11,12.5,.14],royalBlue);
+    box(scene,"royal-rooms-rear-tapestry-frame",[0,GY+15.05,-182.9],[11.6,.45,.2],trimMat);
+    const tapestryCrest=MeshBuilder.CreateCylinder("royal-rooms-tapestry-crest",{diameter:4.2,height:.14,tessellation:24},scene);
+    tapestryCrest.position.set(0,GY+10.6,-182.8);tapestryCrest.rotation.x=Math.PI/2;
+    tapestryCrest.material=trimMat;tapestryCrest.isPickable=false;
+
+    // -- Side rooms, following the palace floor plan ---------------------
+    // 1F: council room / chapel (front), audience room / library (middle),
+    // ballroom / dining hall (rear). 2F over the front and middle rooms:
+    // study / salon (front), prince's room / princess's room (rear).
+    const fireplace=(x,z,yaw)=>{
+      furnBox(scene,"royal-rooms-fireplace",x,GY,z,yaw,0,1.9,0,[3.6,3.8,.8],royalWalnut);
+      furnBox(scene,"royal-rooms-fireplace-opening",x,GY,z,yaw,0,1.15,-.42,[1.9,2.3,.08],castleShadow);
+      furnBox(scene,"royal-rooms-fireplace-mantel",x,GY,z,yaw,0,3.95,-.1,[4.1,.28,1.0],trimMat);
+      furnSphere(scene,"royal-rooms-fireplace-fire",x,GY,z,yaw,0,.75,-.45,[.9,1.1,.4],mats.lantern,8);
+      addCandle(scene,x,GY+4.1,z,hallMats,1.2);
+    };
+    const windowPanel=(x,y,z,yaw,w=2.2,h=5.4,mat2)=>{
+      furnBox(scene,"royal-rooms-window-panel",x,y,z,yaw,0,0,0,[w,h,.12],mat2||windowGlow);
+      furnBox(scene,"royal-rooms-window-panel-mullion",x,y,z,yaw,0,0,-.09,[.13,h,.08],trimMat);
+      furnBox(scene,"royal-rooms-window-panel-crossbar",x,y,z,yaw,0,h*.18,-.09,[w,.13,.08],trimMat);
+    };
+    // Council room (west front): map table, chairs, bookcase.
+    {
+      addRug(scene,-19.75,GY+.04,-122.5,0,9,15,royalBlue,trimMat);
+      addTable(scene,-19.75,GY,-122.5,0,6.4,2.6,hallMats,royalWalnut);
+      furnBox(scene,"royal-rooms-council-map",-19.75,GY,-122.5,0,0,.82,0,[5.2,.04,1.9],floorMat);
+      for(const dx of [-2.4,-.8,.8,2.4]){
+        addChair(scene,-19.75+dx,GY,-120.4,0,hallMats,royalBlue);
+        addChair(scene,-19.75+dx,GY,-124.6,Math.PI,hallMats,royalCrimson);
+      }
+      addCandle(scene,-22.6,GY+.82,-122.5,hallMats,1.3);
+      addBookStack(scene,-17,GY+.82,-122.5,.3,hallMats,4);
+      addShelfUnit(scene,-25.9,GY,-122.5,-Math.PI/2,7,3.6,hallMats,"books",
+        [royalBlue,royalCrimson,mats.green,royalWalnut,trimMat]);
+      addPainting(scene,-13.55,GY+4.4,-122.5,Math.PI/2,2.6,3.2,hallMats,royalBlue);
+      for(const wx of [-16,-23.5])windowPanel(wx,GY+4.6,-113.95,0);
+      chandelier(-19.75,14.2,-122.5,1.9);
+    }
+    // Chapel (east front): altar, pews, stained-glass panels.
+    {
+      addRug(scene,19.75,GY+.04,-123,0,5.5,16,royalCrimson,trimMat);
+      box(scene,"royal-rooms-chapel-altar",[19.75,GY+.75,-116.2],[4.6,1.5,1.4],floorMat);
+      box(scene,"royal-rooms-chapel-altar-cloth",[19.75,GY+1.55,-116.2],[4.9,.14,1.7],royalBlue);
+      box(scene,"royal-rooms-chapel-cross-v",[19.75,GY+2.9,-116.6],[.18,2.4,.18],trimMat);
+      box(scene,"royal-rooms-chapel-cross-h",[19.75,GY+3.25,-116.6],[1.3,.18,.18],trimMat);
+      for(const side of [-1,1])addCandle(scene,19.75+side*1.8,GY+1.62,-116.2,hallMats,1.6);
+      for(let row=0;row<4;row++)for(const dx of [-3.2,-1.6,1.6,3.2])
+        addChair(scene,19.75+dx,GY,-121-row*2.6,Math.PI,hallMats,row%2?royalBlue:royalCrimson);
+      for(const wx of [16,19.75,23.5])
+        windowPanel(wx,GY+5.2,-113.95,0,2.0,6.4,wx===19.75?royalBlue:royalCrimson);
+      for(const wz of [-120,-128])windowPanel(26.5,GY+4.8,wz,Math.PI/2,2.0,5.8,royalBlue);
+      addPainting(scene,13.55,GY+4.4,-122.5,-Math.PI/2,2.6,3.2,hallMats,royalCrimson);
+      chandelier(19.75,14.2,-123,1.9);
+      addPlantPot(scene,14.8,GY,-117,hallMats,1.4);
+      addPlantPot(scene,24.7,GY,-117,hallMats,1.4);
+    }
+    // Audience room (west middle): sofas, fireplace, piano.
+    {
+      addRug(scene,-19.75,GY+.04,-142,0,9.5,17,royalBlue,trimMat);
+      for(const sz of [-138.5,-146]){
+        addSofa(scene,-22.3,GY,sz,-Math.PI/2,hallMats,royalBlue);
+        addSofa(scene,-17.2,GY,sz,Math.PI/2,hallMats,royalCrimson);
+        addRoundTable(scene,-19.75,GY,sz,.95,hallMats,royalWalnut);
+        addCandle(scene,-19.75,GY+.82,sz,hallMats,1.2);
+        addBookStack(scene,-20,GY+.82,sz+.3,.4,hallMats,3);
+      }
+      fireplace(-26.1,-142.5,-Math.PI/2);
+      furnBox(scene,"royal-rooms-piano-body",-22.4,GY,-149.3,.5,0,.95,0,[1.7,.32,2.7],royalWalnut);
+      const lid=furnBox(scene,"royal-rooms-piano-lid",-22.4,GY,-149.3,.5,-.55,1.55,-.2,[.08,.06,2.5],royalWalnut);
+      lid.rotation.z=.62;
+      furnBox(scene,"royal-rooms-piano-keys",-22.4,GY,-149.3,.5,0,.92,1.45,[1.45,.09,.34],floorMat);
+      for(const [dx,dz] of [[-.7,-1.15],[.7,-1.15],[0,1.15]])
+        furnCyl(scene,"royal-rooms-piano-leg",-22.4,GY,-149.3,.5,dx,.42,dz,.11,.85,trimMat,8);
+      addPainting(scene,-13.55,GY+4.4,-142,Math.PI/2,2.6,3.2,hallMats,royalCrimson);
+      for(const wz of [-136,-149])windowPanel(-26.5,GY+4.6,wz,-Math.PI/2);
+      chandelier(-19.75,14.2,-142,1.9);
+    }
+    // Library (east middle): shelves, reading tables, globe.
+    {
+      addRug(scene,19.75,GY+.04,-142,0,9,17,royalBlue,trimMat);
+      for(const sz of [-137,-142.5,-148])
+        addShelfUnit(scene,25.9,GY,sz,Math.PI/2,5,4.4,hallMats,"books",
+          [royalBlue,royalCrimson,mats.green,royalWalnut,trimMat]);
+      for(const tz of [-139,-146]){
+        addTable(scene,18.6,GY,tz,0,4.4,1.7,hallMats,royalWalnut);
+        for(const dx of [-1.5,0,1.5]){
+          addChair(scene,18.6+dx,GY,tz+1.45,0,hallMats,royalBlue);
+          addChair(scene,18.6+dx,GY,tz-1.45,Math.PI,hallMats,royalCrimson);
+        }
+        addCandle(scene,18.6,GY+.82,tz,hallMats,1.3);
+        addBookStack(scene,17.5,GY+.82,tz,.3,hallMats,4);
+        addOpenBook(scene,19.6,GY+.82,tz,.2,hallMats);
+      }
+      cylinder(scene,"royal-rooms-globe-stand",[15,GY+.7,-149.5],.16,1.4,royalWalnut,8);
+      const globe=MeshBuilder.CreateSphere("royal-rooms-globe",{diameter:1.25,segments:14},scene);
+      globe.position.set(15,GY+2.05,-149.5);globe.material=royalBlue;globe.isPickable=false;
+      furnSphere(scene,"royal-rooms-globe-land",15,GY,-149.5,0,.35,2.25,.42,[.55,.4,.3],mats.green,8);
+      addPainting(scene,13.55,GY+4.4,-142,-Math.PI/2,2.6,3.2,hallMats,royalBlue);
+      chandelier(19.75,14.2,-142,1.9);
+    }
+    // Ballroom (west rear): open dance floor, mirrors, statues, chandeliers.
+    {
+      addRug(scene,-19.75,GY+.04,-168,0,10,26,royalBlue,trimMat);
+      const dance=MeshBuilder.CreateCylinder("royal-rooms-ballroom-medallion",{diameter:7,height:.05,tessellation:28},scene);
+      dance.position.set(-19.75,GY+.1,-168);dance.material=floorMat;dance.isPickable=false;
+      const danceRing=MeshBuilder.CreateTorus("royal-rooms-ballroom-medallion-ring",{diameter:7.5,thickness:.1,tessellation:32},scene);
+      danceRing.position.set(-19.75,GY+.11,-168);danceRing.material=trimMat;danceRing.isPickable=false;
+      for(const pz of [-158,-166,-174,-180]){
+        windowPanel(-26.5,GY+6.2,pz,-Math.PI/2,2.6,7.5);
+        addPainting(scene,-13.55,GY+5.6,pz,Math.PI/2,2.6,3.6,hallMats,pz%16?royalBlue:royalCrimson);
+      }
+      for(const sz of [-160,-176]){
+        statue(-15.2,GY,sz,1.15);
+        statue(-24.3,GY,sz,1.15);
+        addSofa(scene,-19.75,GY,sz+(sz===-160?-3.4:3.4),sz===-160?0:Math.PI,hallMats,royalBlue);
+      }
+      for(const cz of [-160,-168,-176])chandelier(-19.75,17.2,cz,2.3);
+      addPlantPot(scene,-14.8,GY,-180.5,hallMats,1.6);
+      addPlantPot(scene,-24.7,GY,-180.5,hallMats,1.6);
+    }
+    // Dining hall (east rear): one long banquet table.
+    {
+      addRug(scene,19.75,GY+.04,-168,0,9.5,26,royalCrimson,trimMat);
+      addTable(scene,19.75,GY,-168,Math.PI/2,19,2.6,hallMats,royalWalnut);
+      furnBox(scene,"royal-rooms-dining-runner",19.75,GY,-168,Math.PI/2,0,.805,0,[18.4,.03,1.3],royalCrimson);
+      for(let i=0;i<8;i++){
+        const pz=-176.75+i*2.5;
+        for(const side of [-1,1]){
+          addChair(scene,19.75+side*2.05,GY,pz,side>0?Math.PI/2:-Math.PI/2,hallMats,i%2?royalBlue:royalCrimson);
+          furnCyl(scene,"royal-rooms-dining-plate",19.75+side*.72,GY+.82,pz,0,0,0,0,.52,.05,floorMat,12);
+          furnCyl(scene,"royal-rooms-dining-goblet",19.75+side*.3,GY+.82,pz+.4,0,0,.13,0,.15,.26,trimMat,8);
+        }
+      }
+      for(const cz of [-174,-168,-162])addCandle(scene,19.75,GY+.82,cz,hallMats,1.5);
+      addBasket(scene,19.75,GY+.82,-171,hallMats,"fruit");
+      addBasket(scene,19.75,GY+.82,-165,hallMats,"fruit");
+      fireplace(26.1,-168,Math.PI/2);
+      addShelfUnit(scene,25.9,GY,-156.5,Math.PI/2,6.4,3.4,hallMats,"jars",
+        [royalBlue,royalCrimson,mats.green,royalWalnut,trimMat]);
+      for(const pz of [-160,-176])
+        addPainting(scene,13.55,GY+5.2,pz,-Math.PI/2,2.6,3.4,hallMats,pz===-160?royalCrimson:royalBlue);
+      for(const wz of [-158,-178])windowPanel(26.5,GY+6.2,wz,Math.PI/2,2.4,7);
+      for(const cz of [-160,-168,-176])chandelier(19.75,17.2,cz,2.2);
+    }
+    // 2F study (west front) and salon (east front).
+    {
+      addRug(scene,-19.75,UY+.04,-122.5,0,8.5,15,royalBlue,trimMat);
+      addTable(scene,-20.5,UY,-122.5,0,3.6,1.6,hallMats,royalWalnut);
+      addChair(scene,-20.5,UY,-120.9,0,hallMats,royalBlue);
+      addOpenBook(scene,-20.9,UY+.82,-122.5,.15,hallMats);
+      addBookStack(scene,-19.4,UY+.82,-122.5,.3,hallMats,4);
+      addCandle(scene,-22,UY+.82,-122.5,hallMats,1.3);
+      addShelfUnit(scene,-25.9,UY,-122.5,-Math.PI/2,7,3.8,hallMats,"books",
+        [royalBlue,royalCrimson,mats.green,royalWalnut,trimMat]);
+      addSofa(scene,-16.5,UY,-118.5,0,hallMats,royalCrimson);
+      addPainting(scene,-13.55,UY+4.4,-122.5,Math.PI/2,2.6,3.2,hallMats,royalBlue);
+      for(const wz of [-118,-128])windowPanel(-26.5,UY+4.8,wz,-Math.PI/2,2.2,5.6);
+      chandelier(-19.75,UY+7.4,-122.5,1.9);
+      addRug(scene,19.75,UY+.04,-122.5,0,8.5,15,royalBlue,trimMat);
+      addSofa(scene,17.2,UY,-122.5,-Math.PI/2,hallMats,royalBlue);
+      addSofa(scene,22.3,UY,-122.5,Math.PI/2,hallMats,royalCrimson);
+      addRoundTable(scene,19.75,UY,-122.5,.95,hallMats,royalWalnut);
+      addCandle(scene,19.75,UY+.82,-122.5,hallMats,1.2);
+      addBookStack(scene,19.5,UY+.82,-122.2,.4,hallMats,3);
+      addShelfUnit(scene,25.9,UY,-118,Math.PI/2,5,3.6,hallMats,"books",
+        [royalBlue,royalCrimson,mats.green,royalWalnut,trimMat]);
+      addPainting(scene,13.55,UY+4.4,-122.5,-Math.PI/2,2.6,3.2,hallMats,royalCrimson);
+      for(const wz of [-118,-128])windowPanel(26.5,UY+4.8,wz,Math.PI/2,2.2,5.6);
+      chandelier(19.75,UY+7.4,-122.5,1.9);
+    }
+    // 2F prince's room (west rear) and princess's room (east rear):
+    // canopy beds, dressers, sofas, paintings.
+    const royalBedroom=(cx,clothMat)=>{
+      addRug(scene,cx,UY+.04,-142.5,0,8.5,16,clothMat,trimMat);
+      addBed(scene,cx-2.6,UY,-147.5,0,hallMats,clothMat);
+      for(const dx of [-3.6,-1.6])for(const dz of [-149.2,-145.8])
+        cylinder(scene,"royal-rooms-bed-canopy-post",[cx+dx,UY+1.9,dz],.13,3.8,trimMat,8);
+      box(scene,"royal-rooms-bed-canopy",[cx-2.6,UY+3.9,-147.5],[2.6,.14,4.0],clothMat);
+      box(scene,"royal-rooms-bed-canopy-valance",[cx-2.6,UY+3.45,-145.55],[2.6,.75,.1],royalCrimson);
+      // Dresser with mirror.
+      furnBox(scene,"royal-rooms-dresser",cx+3.4,UY,-148.5,0,0,.55,0,[2.6,1.1,.85],royalWalnut);
+      furnBox(scene,"royal-rooms-dresser-top",cx+3.4,UY,-148.5,0,0,1.14,0,[2.8,.1,1.0],trimMat);
+      furnBox(scene,"royal-rooms-dresser-mirror-frame",cx+3.4,UY,-148.95,0,0,2.2,0,[1.5,1.9,.1],trimMat);
+      furnBox(scene,"royal-rooms-dresser-mirror",cx+3.4,UY,-148.88,0,0,2.2,0,[1.25,1.65,.06],windowGlow);
+      addCandle(scene,cx+2.5,UY+1.2,-148.5,hallMats,1.1);
+      addSofa(scene,cx+2.2,UY,-139.5,Math.PI/2,hallMats,clothMat);
+      addRoundTable(scene,cx+.6,UY,-139.5,.8,hallMats,royalWalnut);
+      addBookStack(scene,cx+.6,UY+.82,-139.5,.3,hallMats,3);
+      addPlantPot(scene,cx-4.6,UY,-136,hallMats,1.4);
+    };
+    royalBedroom(-19.75,royalBlue);
+    royalBedroom(19.75,royalCrimson);
+    for(const pz of [-138,-146]){
+      addPainting(scene,-26.45,UY+4.6,pz,-Math.PI/2,2.6,3.6,hallMats,royalBlue);
+      addPainting(scene,26.45,UY+4.6,pz,Math.PI/2,2.6,3.6,hallMats,royalCrimson);
+    }
+    for(const wz of [-140,-149]){
+      windowPanel(-26.5,UY+4.8,wz,-Math.PI/2,2.2,5.6);
+      windowPanel(26.5,UY+4.8,wz,Math.PI/2,2.2,5.6);
+    }
+    chandelier(-19.75,UY+7.4,-142.5,1.9);
+    chandelier(19.75,UY+7.4,-142.5,1.9);
   }
-  // Wall colliders bound the full hall while leaving the entrance completely open.
+  // Wall colliders bound the palace shell; room partitions, stairs and
+  // furniture are honoured in the palace branch of collides() below.
   colliders.push({minX:-27.7,maxX:-26.3,minZ:-184.0,maxZ:-113.0},{minX:26.3,maxX:27.7,minZ:-184.0,maxZ:-113.0},{minX:-27.7,maxX:27.7,minZ:-184.2,maxZ:-182.8});
 
   // A broad carriage court with a circular turning area, clipped hedges and low topiary.
@@ -4313,7 +4555,7 @@ export async function createRoyalCity(engine, canvas) {
   const keepPalaceExterior = name =>
     /^(palace-entry-step|palace-entry-step-nosing|palace-entry-stair-parapet|palace-entry-landing|palace-stair-lantern-|palace-carriage-|palace-court-|palace-turning-|palace-inner-rose-|rose-tunnel|inner-rose)/.test(name) ||
     name === "palace-carriage-drive";
-  const palaceBuildingNames = /^(citadel-|royal-keep-|keep-corner-|keep-roof-gold-finial|keep-turret-window|keep-balcony-|keep-baluster|palace-|royal-hall-|royal-throne-|royal-suite-|royal-conservatory-|royal-chapel-|royal-wall-relief|castle-tower|castle-spire|castle-roof-finial|keep-window-|keep-stone-|gate-|gatehouse-|royal-gate-|royal-crest-|state-ballroom-|erinvale-gate-standard|erinvale-national-standard)/;
+  const palaceBuildingNames = /^(throne-room-|citadel-|royal-keep-|keep-corner-|keep-roof-gold-finial|keep-turret-window|keep-balcony-|keep-baluster|palace-|royal-hall-|royal-throne-|royal-suite-|royal-conservatory-|royal-chapel-|royal-wall-relief|castle-tower|castle-spire|castle-roof-finial|keep-window-|keep-stone-|gate-|gatehouse-|royal-gate-|royal-crest-|state-ballroom-|erinvale-gate-standard|erinvale-national-standard)/;
   for(const mesh of [...scene.meshes]) {
     if(palaceBuildingNames.test(mesh.name) && !keepPalaceExterior(mesh.name)) mesh.dispose(false,false);
   }
@@ -6682,6 +6924,8 @@ export async function createRoyalCity(engine, canvas) {
   const velocity=new Vector3();
   let libraryUpperLevel=false;
   let velvetRoseUpperLevel=false;
+  let palaceUpperLevel=false;
+  let palaceOnStair=false;
   const collides=(x,z)=>{
     if(Math.abs(x)>112)return true;
     // Upstairs in The Velvet Rose: keep the walkable suite clear of leftover ground-floor furniture blockers.
@@ -6719,29 +6963,94 @@ export async function createRoyalCity(engine, canvas) {
       for(const shelfZ of [-87.7,-85.2,-80.5,-76.0])
         if(Math.abs(x+62.35)<.38&&Math.abs(z-shelfZ)<1.12)return true;
     }
-    // Stair footprint is intentionally passable so visitors can climb to the gallery.
-    // The hall is checked before the legacy z=-116 boundary and town obstacles.
+    // Palace interior: partitioned rooms inside x -26.2..26.2,
+    // z -183..-113. Checked before the legacy z=-116 boundary.
     if(x>-26.2&&x<26.2&&z>-183.0&&z<-113.0) {
       if(Math.abs(x)>25.9||z<-182.5)return true;
-      for(const columnX of [-23.2,23.2])for(const columnZ of [-166,-148.5,-131])
-        if(Math.hypot(x-columnX,z-columnZ)<1.32)return true;
-      // The white cross-balcony wall is solid, but its central double doorway stays open.
-      if(Math.abs(z+120.35)<.82&&Math.abs(x)>4.95)return true;
-      for(const deskX of [-9.2,9.2])if(Math.abs(x-deskX)<3.65&&z>-173.25&&z<-171.15)return true;
-      // Hall furniture is solid; carpet, stairs and aisles stay clear.
-      if(Math.abs(x)<5.6&&z<-175.2)return true; // throne dais
-      for(const side of [-1,1]){
-        for(const tz of [-137,-150,-163])
-          if(Math.abs(x-side*20.6)<1.55&&Math.abs(z-tz)<4.15)return true; // banquet tables
-        if(Math.abs(x-side*16.5)<1.05&&z>-131&&z<-123.6)return true; // lounge sofas
-        if(Math.hypot(x-side*14.6,z+127)<1.25)return true; // lounge table
-        if(Math.abs(x-side*25.9)<.85&&Math.abs(z+130)<3.5)return true; // bookcases
-        for(const cz of [-128,-143,-158,-171])
-          if(Math.hypot(x-side*5.6,z-cz)<.75)return true; // candelabra
-        for(const uz of [-133,-144,-155,-166])
-          if(Math.hypot(x-side*24.6,z-uz)<.95)return true; // urns
-        if(Math.hypot(x-side*11.5,z+124.5)<1.0||Math.hypot(x-side*11.5,z+168)<1.0)return true; // planters
+      const upper=palaceUpperLevel;
+      // Longitudinal partition walls x=+-13, with door bays.
+      if(Math.abs(Math.abs(x)-13)<.85){
+        const sideDoor=z>-129.9&&z<-126.1;
+        const midDoor=z>-138.9&&z<-135.1;
+        const rearDoor=z>-161.9&&z<-158.1;
+        if(!(sideDoor||(!upper&&(midDoor||rearDoor))))return true;
       }
+      // Wall between entrance hall and great hall.
+      if(Math.abs(x)<13.5&&Math.abs(z+140.5)<.85){
+        if(upper?! (Math.abs(x)<2.4):!(Math.abs(x)<3.2))return true;
+      }
+      // Walls between front/middle/rear side rooms (both floors).
+      for(const wz of [-132.5,-152]){
+        if(Math.abs(x)>12.5&&Math.abs(z-wz)<.85){
+          if(wz===-152&&upper)return true;
+          if(!(Math.abs(Math.abs(x)-19.75)<1.7))return true;
+        }
+      }
+      // Wall between the great hall and the throne room.
+      if(Math.abs(x)<13.5&&Math.abs(z+164)<.85){
+        if(upper||!(Math.abs(x)<3.7))return true;
+      }
+      // Twin stair flights: enter from the foot, from the landing, or
+      // while already on the flight; no stepping in from the side midway.
+      const inFlight=Math.abs(Math.abs(x)-6.9)<2.55&&z<-120.0&&z>-137.2;
+      if(inFlight&&!palaceOnStair&&!upper&&z<-122.4)return true;
+      if(upper){
+        // Keep visitors on real upper floors: landing, side balconies,
+        // upper side rooms and the great-hall balcony.
+        const onLanding=Math.abs(x)<11.6&&z>=-140.9&&z<-136.2;
+        const onBalcony=Math.abs(x)>9.55&&Math.abs(x)<13.4&&z>=-136.8&&z<-115.6;
+        const inUpperRoom=Math.abs(x)>=12.6&&z>=-152.4;
+        const onHallBalcony=Math.abs(x)<5.2&&z>=-143.9&&z<-140.1;
+        if(!inFlight&&!onLanding&&!onBalcony&&!inUpperRoom&&!onHallBalcony)return true;
+        // Upper furniture: study/salon (front), bedrooms (rear).
+        if(Math.abs(x+20.5)<2.2&&Math.abs(z+122.5)<1.5)return true; // study desk
+        if(x<-24.9&&Math.abs(z+122.5)<3.8)return true; // study shelf
+        if(Math.abs(x+16.5)<1.3&&Math.abs(z+118.5)<1.0)return true; // study sofa
+        if(Math.abs(x-19.75)<3.4&&Math.abs(z+122.5)<1.5)return true; // salon sofas
+        if(x>24.9&&Math.abs(z+118)<2.8)return true; // salon shelf
+        for(const side of [-1,1]){
+          if(Math.abs(x-side*17.15)<1.6&&Math.abs(z+147.5)<2.6)return true; // canopy bed
+          if(Math.abs(x-side*23.15)<1.7&&Math.abs(z+148.5)<1.1)return true; // dresser
+          if(Math.abs(x-side*21.95)<1.2&&Math.abs(z+139.5)<1.4)return true; // bedroom sofa
+        }
+        return false;
+      }
+      // Ground-floor furniture and architecture.
+      for(const columnX of [-23.2,23.2])for(const columnZ of [-166,-148.5,-131])
+        if(Math.hypot(x-columnX,z-columnZ)<1.25)return true;
+      for(const side of [-1,1]){
+        for(const cz of [-118.5,-123.5,-132.5,-136])
+          if(Math.hypot(x-side*11.4,z-cz)<.85)return true; // balcony columns
+        if(Math.hypot(x-side*3.9,z+117.2)<1.05)return true; // entrance urns
+        if(Math.hypot(x-side*4.3,z+138.6)<1.05)return true; // door statues
+        for(const cz of [-123,-133])if(Math.hypot(x-side*3.9,z-cz)<.7)return true;
+        for(const cz of [-146,-158,-170])if(Math.hypot(x-side*3.6,z-cz)<.7)return true;
+        if(Math.hypot(x-side*6.8,z+176.5)<.7)return true;
+        // Audience chair blocks in the great hall.
+        if(Math.abs(x-side*6.4)<3.1&&z<-147.4&&z>-168.6)return true;
+      }
+      if(Math.abs(x)<5.8&&z<-174.2)return true; // throne dais
+      // Council room (west front) and chapel (east front).
+      if(Math.abs(x+19.75)<3.6&&Math.abs(z+122.5)<2.2)return true;
+      if(x<-24.9&&Math.abs(z+122.5)<3.8)return true;
+      if(Math.abs(x-19.75)<2.8&&z>-117.6)return true; // chapel altar
+      if(Math.abs(x-19.75)<4.6&&z>-130.5&&z<-119.8)return true; // chapel pews
+      // Audience room (west middle) and library (east middle).
+      for(const sz of [-138.5,-146])if(Math.abs(x+19.75)<3.4&&Math.abs(z-sz)<1.5)return true;
+      if(x<-25.2&&Math.abs(z+142.5)<2.4)return true; // fireplace
+      if(Math.hypot(x+22.4,z+149.3)<1.9)return true; // piano
+      if(x>24.9&&z<-134&&z>-151)return true; // library shelves
+      for(const tz of [-139,-146])if(Math.abs(x-18.6)<2.7&&Math.abs(z-tz)<2.15)return true;
+      if(Math.hypot(x-15,z+149.5)<1.1)return true; // globe
+      // Ballroom (west rear): statues and sofas at the edges, floor open.
+      for(const sz of [-160,-176]){
+        if(Math.hypot(x+15.2,z-sz)<1.2||Math.hypot(x+24.3,z-sz)<1.2)return true;
+        if(Math.abs(x+19.75)<1.4&&Math.abs(z-sz-(sz===-160?-3.4:3.4))<1.0)return true;
+      }
+      // Dining hall (east rear).
+      if(Math.abs(x-19.75)<3.1&&z>-178.6&&z<-157.4)return true;
+      if(x>25.2&&Math.abs(z+168)<2.4)return true;
+      if(x>24.9&&Math.abs(z+156.5)<3.6)return true;
       return false;
     }
     if(Math.abs(z)>116)return true;
@@ -6787,6 +7096,19 @@ export async function createRoyalCity(engine, canvas) {
     if(x>34&&z>-3&&z<35)return "酒場通り — The Lantern Quarter";
     if(x>11&&x<49&&z>35&&z<86)return "帝国浴場 — THERMAE · HAMMAM";
     if(x<-39&&x>-66&&z>-98&&z<-68)return "王立図書館 — PUBLIC ROYAL LIBRARY";
+    if(z<-113&&Math.abs(x)<27){
+      if(palaceUpperLevel){
+        if(Math.abs(x)<13)return z<-140.5?"王宮 — 大広間バルコニー":"王宮 — エントランスホール（2階回廊）";
+        if(x<-13)return z>-132.5?"王宮 — 書斎（2階）":"王宮 — 王子の間（2階）";
+        return z>-132.5?"王宮 — サロン（2階）":"王宮 — 王女の間（2階）";
+      }
+      if(Math.abs(x)<13){
+        if(z>-140.5)return "王宮 — エントランスホール";
+        return z>-164?"王宮 — 大広間":"王宮 — 玉座の間";
+      }
+      if(x<-13)return z>-132.5?"王宮 — 会議室":(z>-152?"王宮 — 謁見室":"王宮 — 舞踏会場");
+      return z>-132.5?"王宮 — 礼拝堂":(z>-152?"王宮 — 図書室":"王宮 — 晩餐会場");
+    }
     if(z<-72)return "王宮 — 王城の中庭";
     if(z<-45)return "王城への大通り";
     if(Math.hypot(x-13,z-5)<16)return "皇帝の噴水広場";
@@ -6893,9 +7215,20 @@ export async function createRoyalCity(engine, canvas) {
     else if(Math.hypot(x-13,z-5)<16)message="石造りの大噴水広場。水音を聞きながら、街の人々がベンチで語らう憩いの場所。";
     else if(x>24.15&&x<35.85&&z>58.35&&z<66.05)message="湯船に浸かっている。湯気と水音に包まれ、ゆっくり身体を温めよう。";
     else if(x>11&&x<49&&z>35&&z<86)message="帝国浴場。岩のトンネルを抜けると、湯気に包まれた隠れ家的な温泉が広がる。";
+    else if(z<-113&&Math.abs(x)<27){
+      if(palaceUpperLevel)message="王宮の2階。王族の居住区で、吹き抜けのエントランスを囲んで書斎・サロン・王子と王女の間が並んでいる。";
+      else if(Math.abs(x)<13&&z>-140.5)message="王宮エントランスホール。左右対称の双子階段が2階の回廊へ続き、中央の赤絨毯の先に大広間、その奥に玉座の間がある。";
+      else if(Math.abs(x)<13&&z>-164)message="大広間。赤絨毯の参道と聴衆席、シャンデリアの光。奥の扉の向こうが玉座の間だ。";
+      else if(Math.abs(x)<13)message="玉座の間。天蓋と紋章タペストリーを背負った玉座が、段壇の上に鎮座している。";
+      else if(x<-13&&z>-132.5)message="会議室。大きな地図を囲んで、国の行く末が話し合われる。";
+      else if(x>13&&z>-132.5)message="礼拝堂。ステンドグラスの光と静かな祈りの場所。";
+      else if(x<-13&&z>-152)message="謁見室。来客を迎える応接の部屋で、暖炉とピアノがある。";
+      else if(x>13&&z>-152)message="図書室。王家の記録と古い地図が眠る静かな部屋。地球儀には、まだ見ぬ土地が描かれている。";
+      else if(x<-13)message="舞踏会場。磨かれた床と鏡張りの壁、シャンデリアの下で夜会が開かれる。";
+      else message="晩餐会場。長い食卓に銀の皿と燭台が並び、暖炉の火が静かに燃えている。";
+    }
     else if(z<-45)message="王城へ続く大門。街の喧騒が遠のき、王宮の静けさが近づいてくる。";
     else if(x>82&&x<100&&z>-21&&z<-2)message="ベルベット・ローズ。看板のない館は、ランタンの灯りと薔薇の香りで知る人ぞ知る場所。静かな音楽と、旅の疲れをほどく時間が流れている。";
-    else if(z<-113)message="王宮の中。崖上の城から見下ろす街は、滝と世界樹と浮島に囲まれている。ここがエリンヴェイルの心臓部だ。";
     else if(x>34&&z>-3&&z<35)message="酒場通り。旅人や商人、冒険者たちが夜まで集う街の一角。";
     else if(Math.abs(x)<11&&z<-9&&z>-42)message="王都の市場。果物や旅の道具、焼きたてのパンが並ぶ。青いコンパス旗の下では、どの方角から来た旅人も迷わない。";
     else if(x>10&&z<-5)message="市場の屋台。果物や旅の道具が並んでいる。";
@@ -7070,6 +7403,8 @@ export async function createRoyalCity(engine, canvas) {
     // screenshot checks). Ground height is then maintained by update().
     teleport(x,y,z,newYaw=0,newPitch=0){
       seatedAt=null;
+      palaceOnStair=false;
+      if(Math.abs(x)<27&&z<-113&&z>-183)palaceUpperLevel=y>14;
       camera.position.set(x,y,z);
       yaw=newYaw;pitch=Scalar.Clamp(newPitch,-1.05,1.05);
       camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;
@@ -7102,12 +7437,20 @@ export async function createRoyalCity(engine, canvas) {
       const insideRoyalLobby=camera.position.x>-26.0&&camera.position.x<26.0&&camera.position.z<-113.0&&camera.position.z>-183.0;
       const onGreatBridge=Math.abs(camera.position.x-bridgeX)<2.85&&camera.position.z>=bridgeZ-bridgeHalf&&camera.position.z<=bridgeZ+bridgeHalf;
       const onSmallBridge=Math.abs(camera.position.x-sx)<2.0&&camera.position.z>=sz-smallHalf&&camera.position.z<=sz+smallHalf;
-      const lobbyStairT=Scalar.Clamp((-camera.position.z-132)/39,0,1);
-      const lobbyStairCenterX=18*(1-lobbyStairT);
-      const onLobbyGrandStair=camera.position.z<=-132&&camera.position.z>=-171.5&&Math.abs(Math.abs(camera.position.x)-lobbyStairCenterX)<3.55;
-      const onLobbyStairLanding=camera.position.z<-171.0&&camera.position.z>=-174.0&&Math.abs(camera.position.x)<5.2;
-      const onLobbyUpperGallery=camera.position.z<-173.35&&camera.position.z>-182.4&&Math.abs(camera.position.x)<19.2;
-      const lobbyStairFloor=openHallLobbyTop+7.58*lobbyStairT;
+      // Twin entrance flights: x=+-6.9, rising from z=-120.5 to the
+      // shared landing at z=-136.5 (y 8.62 -> 16.2). The upper level
+      // latches at the top and releases again at the foot, like the
+      // library gallery.
+      const palaceStairT=Scalar.Clamp((-120.5-camera.position.z)/16,0,1);
+      const onPalaceStair=Math.abs(Math.abs(camera.position.x)-6.9)<2.45&&
+        camera.position.z<=-120.2&&camera.position.z>=-136.9;
+      palaceOnStair=onPalaceStair;
+      if(onPalaceStair){
+        if(palaceStairT>.96)palaceUpperLevel=true;
+        else if(palaceStairT<.04)palaceUpperLevel=false;
+      }
+      const palaceFloorY=onPalaceStair?openHallLobbyTop+7.58*palaceStairT
+        :(palaceUpperLevel?openHallGalleryY:openHallLobbyTop);
       // Stair progression changes the camera elevation smoothly; the top landing
       // latches the visitor onto the upper gallery until they descend again.
       // Velvet Rose stair and upper-floor navigation. The stair runs from the
@@ -7141,7 +7484,7 @@ export async function createRoyalCity(engine, canvas) {
       const libraryFloorY=onLibraryStair?1.72+libraryStairT*5.25:(onLibraryGallery?6.97:1.72);
       camera.position.y=seatedAt?2.02:(onVelvetRoseStair||onVelvetRoseUpper?roseFloorY+1.72:(camera.position.x>-64.5&&camera.position.x<-39.4&&camera.position.z>-97&&camera.position.z<-71?libraryFloorY:(inBathPool?1.34:(onGreatBridge?bridgeSurface(camera.position.z)+1.72:
         (onSmallBridge?smallSurface(camera.position.z)+1.72:
-        (onRoyalStair?1.72+stairFloor:(onLobbyGrandStair?lobbyStairFloor+1.72:((onLobbyStairLanding||onLobbyUpperGallery)?openHallGalleryY+1.72:((onLanding||insideRoyalLobby)?10.34:1.72)))))))));
+        (onRoyalStair?1.72+stairFloor:(insideRoyalLobby?palaceFloorY+1.72:(onLanding?10.34:1.72))))))));
       camera.rotation.y=Math.PI-yaw;camera.rotation.x=pitch;
       location.textContent=getLocation(camera.position.x,camera.position.z);
       const moving=input.lengthSquared()>.025 && (Math.abs(camera.position.x-(camera._lastFootX??camera.position.x)) + Math.abs(camera.position.z-(camera._lastFootZ??camera.position.z))>.001);
